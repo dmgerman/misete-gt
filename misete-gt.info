@@ -264,18 +264,24 @@ Key     Command                         Effect
 ‘f’     ‘misete-gt-next-phrase’         move to the start of the next phrase
 ‘b’     ‘misete-gt-previous-phrase’     move to the start of the previous one
 ‘SPC’   ‘misete-gt-play-sentence’       play the sentence at point
-‘RET’   ‘misete-gt-play-phrase’         play the phrase at point
+‘.’     ‘misete-gt-play-phrase’         play the phrase at point
 ‘w’     ‘misete-gt-play-word’           play the word at point
 ‘r’     ‘misete-gt-replay’              play the last sentence, phrase or word again
+‘RET’   ‘misete-gt-define’              show the definition of the word at point
+‘t’     ‘misete-gt-translate’           translate the sentence at point
+‘c’     ‘misete-gt-translate-clear’     remove the translations
 ‘s’     ‘misete-gt-stop’                stop playing
 ‘q’     ‘quit-window’                   close the window
 
    The first time something is played, misete-gt starts mpv on the
 video, paused, in its own window.  Playing a sentence or a phrase plays
 it from its first character's start to its last character's end, with
-‘misete-gt-play-padding’ milliseconds (50) of sound before and after,
-and highlights it while it plays (face ‘misete-gt-playing’).  Killing
-the buffer stops its mpv.
+‘misete-gt-play-padding-before’ milliseconds (50) of sound before it and
+‘misete-gt-play-padding-after’ (-30) after it, and highlights it while
+it plays.  A negative padding narrows the range at that end: for
+example, the default -30 after it stops 30 milliseconds before its end,
+because mpv takes that long to stop.  The highlight uses the face
+‘misete-gt-playing’.  Killing the buffer stops its mpv.
 
    To play the sound only, without the video window, set
 ‘misete-gt-mpv-arguments’ to ‘("--no-video")’.
@@ -298,6 +304,16 @@ character's start to its last character's end.  A word yomikun-gt leaves
 alone (in Latin letters, for example "iPad") is the word around point.
 yomikun-gt only adds text properties and overlays, so the text and its
 times are not changed.
+
+   ‘RET’ shows the definition of the word at point, and ‘t’ translates
+the sentence at point, with the same commands as yomikun-gt's minor mode
+in the author's configuration: ‘yomikun-gt-dict-define-at-point’ and
+‘immersive-translate-paragraph’ (immersive-translate
+(https://github.com/Elilif/emacs-immersive-translate)), which shows the
+translation after the sentence without changing the text; ‘c’ removes
+the translations.  Other commands can be set in
+‘misete-gt-define-command’, ‘misete-gt-translate-command’ and
+‘misete-gt-translate-clear-command’.
 
    Set ‘misete-gt-use-yomikun’ to nil to open transcripts without
 yomikun-gt.  If yomikun-gt cannot process the transcript (MeCab not
@@ -349,7 +365,8 @@ Variable                             Default                            Meaning
 ‘misete-gt-punctuation-model’        ‘gpt-4.1’                          gptel model that restores punctuation
 ‘misete-gt-sentence-max’             ‘250’                              longest sentence before a pause splits it
 ‘misete-gt-phrase-max’               ‘80’                               longest phrase before a pause splits it
-‘misete-gt-play-padding’             ‘50’                               milliseconds played around a range
+‘misete-gt-play-padding-before’      ‘50’                               milliseconds played before a range
+‘misete-gt-play-padding-after’       ‘-30’                              milliseconds played after a range
 ‘misete-gt-use-yomikun’              ‘t’                                split transcripts into words with yomikun-gt
 ‘misete-gt-mpv-program’              ‘"mpv"’                            the mpv program
 ‘misete-gt-mpv-arguments’            ‘("--force-window=yes")’           extra arguments for mpv
@@ -392,10 +409,10 @@ Node: Adding a local video5764
 Node: Transcribing a video6968
 Node: Restoring the punctuation8469
 Node: Reading a transcript and playing it9880
-Node: Words12591
-Node: Progress and errors13429
-Node: Configuration14353
-Node: Running the tests16927
+Node: Words13073
+Node: Progress and errors14499
+Node: Configuration15423
+Node: Running the tests18111
 
 End Tag Table
 

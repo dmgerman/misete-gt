@@ -73,6 +73,24 @@ RUNS is a list of (RUN-TEXT FROM TO).  yomikun-gt is not used."
     ;; Never shorter than 10 ms.
     (should (equal (misete-gt-reader-play-time '(1000 . 1150)) '(1100 . 1110)))))
 
+(ert-deftest misete-gt-test-define-and-translate ()
+  "RET, t and c call the configured commands, and report missing ones."
+  (misete-gt-test-with-text "はい。いいえ。" '(("はい。" 0 300) ("いいえ。" 500 900))
+    (let* ((called nil)
+           (misete-gt-define-command (lambda () (interactive) (push 'define called)))
+           (misete-gt-translate-command (lambda () (interactive) (push 'translate called)))
+           (misete-gt-translate-clear-command (lambda () (interactive) (push 'clear called))))
+      (should (eq (keymap-lookup misete-gt-reader-mode-map "RET") #'misete-gt-define))
+      (should (eq (keymap-lookup misete-gt-reader-mode-map "t") #'misete-gt-translate))
+      (should (eq (keymap-lookup misete-gt-reader-mode-map "c") #'misete-gt-translate-clear))
+      (should (eq (keymap-lookup misete-gt-reader-mode-map ".") #'misete-gt-play-phrase))
+      (misete-gt-define)
+      (misete-gt-translate)
+      (misete-gt-translate-clear)
+      (should (equal called '(clear translate define))))
+    (let ((misete-gt-define-command 'misete-gt-no-such-command))
+      (should-error (misete-gt-define) :type 'user-error))))
+
 (ert-deftest misete-gt-test-word-range-none ()
   "On an empty line there is no word."
   (misete-gt-test-with-text "はい。いいえ。" '(("はい。" 0 300) ("いいえ。" 500 900))

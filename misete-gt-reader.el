@@ -63,6 +63,26 @@ one."
 
 (declare-function yomikun-gt-do-buffer "ext:yomikun-gt")
 
+(defcustom misete-gt-define-command 'yomikun-gt-dict-define-at-point
+  "Command that shows the definition of the word at point.
+The default is yomikun-gt's, which needs the transcript to have been
+processed by yomikun-gt."
+  :type 'function
+  :group 'misete-gt)
+
+(defcustom misete-gt-translate-command 'immersive-translate-paragraph
+  "Command that translates the sentence at point.
+The default is immersive-translate's: it translates the paragraph at
+point, and each sentence is a paragraph, and shows the translation
+after it without changing the text."
+  :type 'function
+  :group 'misete-gt)
+
+(defcustom misete-gt-translate-clear-command 'immersive-translate-clear
+  "Command that removes the translations shown in the buffer."
+  :type 'function
+  :group 'misete-gt)
+
 (defface misete-gt-playing
   '((t :inherit highlight))
   "Face of the sentence or phrase being played."
@@ -93,7 +113,10 @@ transcribed again or its punctuation restored.")
   "f" #'misete-gt-next-phrase
   "b" #'misete-gt-previous-phrase
   "SPC" #'misete-gt-play-sentence
-  "RET" #'misete-gt-play-phrase
+  "." #'misete-gt-play-phrase
+  "RET" #'misete-gt-define
+  "t" #'misete-gt-translate
+  "c" #'misete-gt-translate-clear
   "w" #'misete-gt-play-word
   "r" #'misete-gt-replay
   "s" #'misete-gt-stop)
@@ -309,6 +332,27 @@ and ends at least 10 milliseconds after it starts."
   (interactive)
   (misete-gt-reader-play-range (or (misete-gt-reader-range 'misete-gt-phrase)
                                    (user-error "No phrase here"))))
+
+(defun misete-gt-reader--call (command what)
+  "Call COMMAND interactively, or report that WHAT is not available."
+  (if (commandp command)
+      (call-interactively command)
+    (user-error "No command for %s: `%s' is not available" what command)))
+
+(defun misete-gt-define ()
+  "Show the definition of the word at point (`misete-gt-define-command')."
+  (interactive)
+  (misete-gt-reader--call misete-gt-define-command "definitions"))
+
+(defun misete-gt-translate ()
+  "Translate the sentence at point (`misete-gt-translate-command')."
+  (interactive)
+  (misete-gt-reader--call misete-gt-translate-command "translation"))
+
+(defun misete-gt-translate-clear ()
+  "Remove the translations (`misete-gt-translate-clear-command')."
+  (interactive)
+  (misete-gt-reader--call misete-gt-translate-clear-command "removing translations"))
 
 (defun misete-gt-play-word ()
   "Play the word at point."
