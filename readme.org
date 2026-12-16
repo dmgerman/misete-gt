@@ -14,8 +14,9 @@ play any sentence or word of it.  The first language is Japanese.
 misete-gt is being written in stages.  This version adds videos to a
 media library on disk, with their metadata and subtitles, transcribes
 them with speech recognition, with a start and an end time for every
-character, and shows a transcript in a buffer where any sentence or
-phrase can be played.  Playing single words, and the word lookups of
+character, restores the punctuation the speech recognition left out,
+and shows a transcript in a buffer where any sentence or phrase can be
+played.  Playing single words, and the word lookups of
 yomikun-gt, come in the next stages.
 
 * Requirements
@@ -31,6 +32,9 @@ yomikun-gt, come in the next stages.
 | =shasum=    | the content hash of a local video         | (part of macOS)        |
 | =crispasr=  | transcribing                              | [[https://github.com/CrispStrobe/CrispASR][CrispASR releases]]  |
 | =mpv=       | playing                                   | =brew install mpv=     |
+
+Restoring punctuation needs the [[https://github.com/karthink/gptel][gptel]] package with an OpenAI backend
+(an API key), and sends the transcript's text to OpenAI.
 
 Transcribing also needs the Cohere Transcribe 2 model for CrispASR (a
 GGUF file, for example =cohere-transcribe-2-nano-q8_0.gguf=), set in
@@ -51,7 +55,7 @@ misete-gt is not in a package archive yet.  Add its directory to
 (use-package misete-gt
   :load-path "~/.emacs.d/modules/dmg/misete-gt"
   :commands (misete-gt-add-youtube misete-gt-add-file misete-gt-transcribe
-             misete-gt-open)
+             misete-gt-punctuate misete-gt-open)
   :custom
   (misete-gt-crispasr-program "~/.local/share/crispasr/crispasr-macos-arm64/crispasr")
   (misete-gt-crispasr-model
@@ -148,10 +152,36 @@ is transcribed exactly when the file exists.  Next to it,
 =cohere/crispasr.log= holds CrispASR's messages and =cohere/run.json=
 records the command, the settings and how long it took.
 
+* Restoring the punctuation
+
+Cohere often leaves long stretches of speech without a sentence end: in
+one test video, 38 seconds of speech came out as one "sentence" of 218
+characters that is about seven sentences.  =M-x misete-gt-punctuate=
+asks a language model (gpt-4.1 through gptel, by default) to insert
+。、？！ into the transcript, in the background.
+
+The model is told to change no other character, and every reply is
+checked: without punctuation and whitespace, it must be exactly the
+text that was sent, so the time of every character still applies.  A
+reply that fails the check keeps Cohere's text.  The text is sent in
+chunks of about 600 characters, one at a time; a stretch with no
+sentence end is first split at its longest pause into pieces of at
+most 300 characters, because a model sent a very long stretch at once
+punctuates it sparsely.  A 27-minute video takes about a minute.
+
+The punctuated text is written to =cohere/punctuated.json=, and
+=misete-gt-open= shows it when it exists.  A transcript already
+punctuated is skipped; =C-u M-x misete-gt-punctuate= punctuates it
+again.
+
+CrispASR's own punctuation models were tried and do not add sentence
+ends to Japanese; gpt-4o-mini removed some.
+
 * Reading a transcript and playing it
 
 =M-x misete-gt-open= asks for a transcribed video and shows its
-transcript in a buffer: one sentence per line, with an empty line
+transcript, with its punctuation restored if =misete-gt-punctuate= has
+been run on it, in a buffer: one sentence per line, with an empty line
 between sentences, as subtitles are laid out.  The buffer is
 read-only, because the times are attached to the characters.
 
@@ -224,6 +254,8 @@ fails:
 | =misete-gt-crispasr-model=     | not set                          | the Cohere Transcribe 2 model file       |
 | =misete-gt-crispasr-chunk-seconds= | =15=                         | longest audio Cohere transcribes at once |
 | =misete-gt-transcript-mode=    | ="verbatim"=                     | keep fillers (="clean"= removes them)    |
+| =misete-gt-punctuation-backend= | ="ChatGPT"=                     | gptel backend that restores punctuation  |
+| =misete-gt-punctuation-model=  | =gpt-4.1=                        | gptel model that restores punctuation    |
 | =misete-gt-sentence-max=       | =250=                            | longest sentence before a pause splits it |
 | =misete-gt-phrase-max=         | =80=                             | longest phrase before a pause splits it  |
 | =misete-gt-play-padding=       | =50=                             | milliseconds played around a range       |
@@ -242,4 +274,5 @@ yt-dlp, and the transcription tests a script in place of CrispASR.  The
 tests of local videos, transcription and playing make a small video
 with ffmpeg, and are skipped when ffmpeg, ffprobe or shasum is not
 installed.  The playing tests run mpv without a window or sound, and
-are skipped when mpv is not installed.
+are skipped when mpv is not installed.  The punctuation tests use a
+stand-in for the language model.

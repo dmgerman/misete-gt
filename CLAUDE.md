@@ -10,7 +10,8 @@ The first language is Japanese.
 Design: `~/.emacs.d/ai/2026-12-16-misete-design.org`; measurements
 behind it: `~/.emacs.d/ai/2026-12-16-misete-prototype.org`.  Work is
 tracked in the superproject's beads, epic `emacs-nek` (stage 0 =
-`emacs-nek.8`, transcription = `emacs-nek.7`, stage 1 = `emacs-nek.4`).
+`emacs-nek.8`, transcription = `emacs-nek.7`, stage 1 = `emacs-nek.4`,
+punctuation = `emacs-nek.9`).
 
 ## CRITICAL: Git Commit Policy
 
@@ -27,6 +28,7 @@ misete-gt/
 ├── misete-gt.el           # Entry point: commands (add-youtube, add-file)
 ├── misete-gt-reader.el    # Transcript buffer: sentences, phrases, play (misete-gt-open)
 ├── misete-gt-mpv.el       # mpv over its IPC socket: play a range, stop
+├── misete-gt-punctuate.el # Restore punctuation with gpt-4.1 via gptel (misete-gt-punctuate)
 ├── misete-gt-transcript.el # CrispASR JSON -> text + time per character; sentences, phrases
 ├── misete-gt-transcribe.el # ffmpeg audio + CrispASR transcript (misete-gt-transcribe)
 ├── misete-gt-process.el   # Run external programs in the background, log; program options
@@ -42,7 +44,9 @@ misete-gt/
 
 Each file requires only the files above it in the list below:
 `misete-gt-library` ← `misete-gt-process` ← `misete-gt-transcribe` ←
-`misete-gt-transcript` ← `misete-gt-mpv` ← `misete-gt-reader` ← `misete-gt`.
+`misete-gt-transcript` ← `misete-gt-punctuate` ← `misete-gt-mpv` ←
+`misete-gt-reader` ← `misete-gt`.  gptel is optional: only
+`misete-gt-punctuate-with-gptel` needs it.
 
 ## Conventions
 
@@ -62,6 +66,9 @@ Each file requires only the files above it in the list below:
 - Read and write JSON as UTF-8 (`misete-gt-read-json-file`,
   `misete-gt-write-source`).
 - Never use YouTube's automatic captions.
+- Restored punctuation may only add or remove characters matching
+  `misete-gt-transcript-untimed-regexp`; anything else is rejected,
+  so the per-character times stay valid.
 - Tests are written with the code.  No test uses the network; tests
   needing a program skip when it is missing.  `make test`,
   `make check-ci`.

@@ -11,7 +11,8 @@
 ;;; Commentary:
 
 ;; `misete-gt-open' shows the transcript of a video in the library in
-;; a read-only buffer: one sentence per line, with an empty line between
+;; a read-only buffer, with its punctuation restored if
+;; `misete-gt-punctuate' has been run on it: one sentence per line, with an empty line between
 ;; sentences, as subtitles are laid out.  Every character has its start
 ;; and end time (text properties `misete-gt-start' and `misete-gt-end',
 ;; in milliseconds), every character of a sentence its number
@@ -28,6 +29,7 @@
 (require 'misete-gt-library)
 (require 'misete-gt-transcribe)
 (require 'misete-gt-transcript)
+(require 'misete-gt-punctuate)
 (require 'misete-gt-mpv)
 
 (defcustom misete-gt-play-padding 50
@@ -42,6 +44,11 @@
 
 (defvar-local misete-gt-reader-id nil
   "Id of the video whose transcript the buffer shows.")
+
+(defvar-local misete-gt-reader--sources nil
+  "Modification times of the files the buffer was made from.
+The buffer is made again when they change: when the video is
+transcribed again or its punctuation restored.")
 
 (defvar-local misete-gt-reader--player nil
   "The mpv player of the buffer, or nil before anything is played.")
@@ -101,7 +108,8 @@ number as text properties."
 
 ;;;###autoload
 (defun misete-gt-open (id)
-  "Show the transcript of the video ID of the library."
+  "Show the transcript of the video ID of the library.
+Its punctuated text is shown if it has one (see `misete-gt-punctuate')."
   (interactive (list (misete-gt-read-library-id "Open: ")))
   (unless (misete-gt-transcribed-p id)
     (user-error "%s has no transcript: transcribe it first (M-x misete-gt-transcribe)" id))
@@ -109,16 +117,26 @@ number as text properties."
                  (format "*misete-gt: %s*"
                          (or (alist-get 'title (misete-gt-read-source id)) id)))))
     (with-current-buffer buffer
-      (unless (equal misete-gt-reader-id id)
-        (let ((inhibit-read-only t))
-          (erase-buffer)
-          (misete-gt-reader-mode)
-          (setq misete-gt-reader-id id)
-          (misete-gt-reader-insert (misete-gt-transcript-read (misete-gt-transcript-file id)))
-          (goto-char (point-min))
-          (set-buffer-modified-p nil))))
+      (let ((sources (misete-gt-reader--source-times id)))
+        (unless (and (equal misete-gt-reader-id id)
+                     (equal misete-gt-reader--sources sources))
+          (let ((inhibit-read-only t))
+            (erase-buffer)
+            (misete-gt-reader-mode)
+            (setq misete-gt-reader-id id
+                  misete-gt-reader--sources sources)
+            (misete-gt-reader-insert (misete-gt-video-transcript id))
+            (goto-char (point-min))
+            (set-buffer-modified-p nil)))))
     (pop-to-buffer-same-window buffer)
     buffer))
+
+(defun misete-gt-reader--source-times (id)
+  "Return the modification times of the transcript files of the video ID."
+  (mapcar (lambda (file)
+            (and (file-exists-p file)
+                 (file-attribute-modification-time (file-attributes file))))
+          (list (misete-gt-transcript-file id) (misete-gt-punctuation-file id))))
 
 ;;;; Ranges
 

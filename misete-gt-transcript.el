@@ -57,7 +57,7 @@ of TEXT."
   "Return the start and end vectors of TEXT, timed by RUNS.
 RUNS is a list of (RUN-TEXT FROM TO): RUN-TEXT's characters are, in
 order, TEXT's characters other than whitespace, and they share FROM to
-TO evenly.  A whitespace character of TEXT gets the gap around it: it
+TO evenly.  A character of TEXT with no time (whitespace, inserted punctuation)
 starts and ends where the previous character ends.  Return (START . END)."
   (let* ((timed (seq-mapcat
                  (lambda (run)
@@ -74,27 +74,48 @@ starts and ends where the previous character ends.  Return (START . END)."
          (times (misete-gt-transcript--assign (string-to-list text) timed)))
     (cons (vconcat (mapcar #'car times)) (vconcat (mapcar #'cdr times)))))
 
+(defconst misete-gt-transcript-untimed-regexp
+  "[[:space:]。、？！?!，．,.・]"
+  "Regexp matching characters of a text that may have no time of their own.
+Whitespace, and the punctuation that restoring the punctuation of a
+transcript can insert or remove.")
+
+(defun misete-gt-transcript--untimed-p (char)
+  "Return non-nil if CHAR may have no time of its own."
+  (string-match-p misete-gt-transcript-untimed-regexp (string char)))
+
 (defun misete-gt-transcript--assign (chars timed)
   "Return a (START . END) for each character of CHARS.
-TIMED is the list of (CHAR START END) of the characters of CHARS other
-than whitespace, in order.  A whitespace character starts and ends
-where the character before it ends."
+TIMED is the list of (CHAR START END) of the timed characters, in
+order.  A character of CHARS matching
+`misete-gt-transcript-untimed-regexp' that is not the next timed
+character (a space, or inserted punctuation) starts and ends where the
+character before it ends; timed punctuation missing from CHARS is
+skipped.  Any other difference is an error."
   (reverse
    (car (seq-reduce
          (lambda (state char)
-           (pcase-let ((`(,result ,timed ,previous-end) state))
-             (cond ((string-match-p "[[:space:]]" (string char))
-                    (list (cons (cons previous-end previous-end) result) timed previous-end))
-                   ((and timed (eq (car (car timed)) char))
+           (pcase-let* ((`(,result ,timed ,previous-end) state)
+                        (timed (seq-drop-while
+                                (lambda (entry)
+                                  (and (not (eq (car entry) char))
+                                       (misete-gt-transcript--untimed-p (car entry))))
+                                timed)))
+             (cond ((and timed (eq (car (car timed)) char))
                     (list (cons (cons (nth 1 (car timed)) (nth 2 (car timed))) result)
                           (cdr timed) (nth 2 (car timed))))
+                   ((misete-gt-transcript--untimed-p char)
+                    (list (cons (cons previous-end previous-end) result) timed previous-end))
                    (t (error "Transcript text and times differ at %S" (string char))))))
          chars (list nil timed 0)))))
 
-(defun misete-gt-transcript-from-json (json)
-  "Return the transcript in JSON, CrispASR's output parsed into alists."
+(defun misete-gt-transcript-from-json (json &optional text)
+  "Return the transcript in JSON, CrispASR's output parsed into alists.
+TEXT, if non-nil, replaces the text of JSON: it must be the same
+characters, with punctuation and whitespace added or removed, as
+written by `misete-gt-punctuate'."
   (let* ((segments (alist-get 'transcription json))
-         (text (mapconcat (lambda (segment) (alist-get 'text segment)) segments ""))
+         (text (or text (mapconcat (lambda (segment) (alist-get 'text segment)) segments "")))
          (runs (seq-mapcat
                 (lambda (segment)
                   (mapcar (lambda (word)
@@ -107,9 +128,10 @@ where the character before it ends."
          (times (misete-gt-transcript--align text runs)))
     (misete-gt-transcript--make :text text :start (car times) :end (cdr times))))
 
-(defun misete-gt-transcript-read (file)
-  "Return the transcript in FILE, a CrispASR JSON output."
-  (misete-gt-transcript-from-json (misete-gt-read-json-file file)))
+(defun misete-gt-transcript-read (file &optional text)
+  "Return the transcript in FILE, a CrispASR JSON output.
+TEXT is as in `misete-gt-transcript-from-json'."
+  (misete-gt-transcript-from-json (misete-gt-read-json-file file) text))
 
 (defun misete-gt-transcript-gap (transcript i)
   "Return the pause before character I of TRANSCRIPT, in milliseconds."
