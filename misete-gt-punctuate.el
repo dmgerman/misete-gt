@@ -13,7 +13,8 @@
 ;; Cohere leaves long stretches of speech without a sentence end, even
 ;; with 15 s chunks: one test video had a "sentence" of 218 characters
 ;; that was about seven sentences.  Sentences matter for playing, and
-;; because yomikun-gt sends each line to MeCab as one sentence.
+;; for MeCab: each sentence is a line, and yomikun-gt turns each line
+;; break into a space, which MeCab takes as a word boundary.
 ;;
 ;; `misete-gt-punctuate' sends the transcript to a language model
 ;; through gptel (gpt-4.1 by default), asking it to insert 。、？！

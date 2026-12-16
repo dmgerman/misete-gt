@@ -16,8 +16,10 @@
 ;; and one end time per character, and divides the text into sentences
 ;; and phrases.  It runs no program and changes no buffer.
 ;;
-;; Sentences are what MeCab analyses (yomikun-gt sends one line per
-;; sentence), so they are kept whole: the text is split after 。 ? !
+;; Sentences are kept whole because each is a line of the reader
+;; buffer, and yomikun-gt sends MeCab the buffer with every line break
+;; turned into a space, which forces a word boundary: a sentence cut in
+;; two could get a word cut in two.  The text is split after 。 ? !
 ;; ？ ！ (with any closing bracket after them), and a unit longer than
 ;; `misete-gt-sentence-max' characters is split at its longest pause.
 ;; Phrases are the parts of a long sentence that can be played on
@@ -33,8 +35,9 @@
 
 (defcustom misete-gt-sentence-max 250
   "Longest sentence, in characters, before it is split at a pause.
-MeCab analyses each sentence separately, so sentences are split only
-when they are very long."
+Each sentence is a line of the reader buffer, and a line break becomes
+a word boundary for MeCab, so sentences are split only when they are
+very long."
   :type 'natnum
   :group 'misete-gt)
 

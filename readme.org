@@ -187,8 +187,9 @@ read-only, because the times are attached to the characters.
 
 A sentence ends after 。, ?, !, ？ or ！ (with a closing bracket after
 it, such as 」).  A period does not end a sentence, because in Japanese
-text it is mostly a decimal point.  Sentences are kept whole, so that
-yomikun-gt can analyse each one as a sentence; a sentence longer than
+text it is mostly a decimal point.  Sentences are kept whole, because
+yomikun-gt sends the text to MeCab with each line break turned into a
+space, which MeCab takes as a word boundary; a sentence longer than
 =misete-gt-sentence-max= characters (250) is split at its longest
 pause, where the speaker stops longest.
 
