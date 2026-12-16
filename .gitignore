@@ -1,0 +1,12 @@
+# Emacs temporary files
+*~
+\#*\#
+.\#*
+*.elc
+
+# Project-local ELPAs populated by the Makefile
+.elpa/
+.elpa-melpa/
+.melpazoid/
+
+.claude
