@@ -36,21 +36,6 @@
 (require 'misete-gt-library)
 (require 'misete-gt-process)
 
-(defcustom misete-gt-yt-dlp-program "yt-dlp"
-  "The yt-dlp program."
-  :type 'string
-  :group 'misete-gt)
-
-(defcustom misete-gt-ffmpeg-program "ffmpeg"
-  "The ffmpeg program."
-  :type 'string
-  :group 'misete-gt)
-
-(defcustom misete-gt-ffprobe-program "ffprobe"
-  "The ffprobe program."
-  :type 'string
-  :group 'misete-gt)
-
 (defcustom misete-gt-hash-command '("shasum" "-a" "256")
   "Command printing the SHA-256 hash of the file given as its last argument.
 The hash is the first word of its output."
@@ -66,20 +51,6 @@ every player reads, and anything else when that is not available."
   :group 'misete-gt)
 
 ;;;; Common
-
-(defun misete-gt--check-programs (programs)
-  "Signal a `user-error' if a program in PROGRAMS is not installed."
-  (when-let* ((missing (misete-gt-process-missing programs)))
-    (user-error "Not installed, needed by misete-gt: %s" (string-join missing ", "))))
-
-(defun misete-gt--fail (on-error format-string &rest args)
-  "Report a failure: FORMAT-STRING formatted with ARGS.
-The message is shown and logged, and passed to ON-ERROR if it is
-non-nil."
-  (let ((text (apply #'format format-string args)))
-    (misete-gt-process-log "error: %s" text)
-    (message "misete-gt: %s (see buffer %s)" text misete-gt-process-log-buffer)
-    (when on-error (funcall on-error text))))
 
 (defun misete-gt--done (id on-done)
   "Report that the video ID is in the library, and call ON-DONE with its record."
@@ -118,7 +89,7 @@ into the video's directory.  When it is in the library, ON-DONE, if
 non-nil, is called with its source record; if something fails,
 ON-ERROR, if non-nil, is called with the message."
   (interactive "sVideo URL: ")
-  (misete-gt--check-programs (list misete-gt-yt-dlp-program misete-gt-ffmpeg-program))
+  (misete-gt-process-check (list misete-gt-yt-dlp-program misete-gt-ffmpeg-program))
   (if-let* ((id (misete-gt-youtube-id url)))
       (misete-gt--youtube-start id url on-done on-error)
     (misete-gt-process-run
@@ -128,8 +99,8 @@ ON-ERROR, if non-nil, is called with the message."
        (if (zerop status)
            (misete-gt--youtube-start (misete-gt-slug (downcase (string-trim out)))
                                      url on-done on-error)
-         (misete-gt--fail on-error "yt-dlp cannot read %s: %s" url
-                          (misete-gt-process-tail err 1)))))))
+         (misete-gt-process-fail on-error "yt-dlp cannot read %s: %s" url
+                                 (misete-gt-process-tail err 1)))))))
 
 (defun misete-gt--youtube-start (id url on-done on-error)
   "Download the video at URL as ID, unless it is in the library.
@@ -144,11 +115,11 @@ ON-DONE and ON-ERROR are as in `misete-gt-add-youtube'."
        (lambda (status _out err)
          (if (zerop status)
              (misete-gt--youtube-finish id url on-done on-error)
-           (misete-gt--fail on-error "yt-dlp could not download %s: %s%s" url
-                            (misete-gt-process-tail err 1)
-                            (if (string-match-p "HTTP Error 403" err)
-                                " (yt-dlp may be out of date; upgrade it)"
-                              ""))))
+           (misete-gt-process-fail on-error "yt-dlp could not download %s: %s%s" url
+                                   (misete-gt-process-tail err 1)
+                                   (if (string-match-p "HTTP Error 403" err)
+                                       " (yt-dlp may be out of date; upgrade it)"
+                                     ""))))
        dir))))
 
 (defun misete-gt--youtube-finish (id url on-done on-error)
@@ -159,7 +130,7 @@ ON-DONE and ON-ERROR are as in `misete-gt-add-youtube'."
          (info-file (concat id ".info.json"))
          (info (misete-gt-read-json-file (expand-file-name info-file dir))))
     (if (not (file-exists-p (expand-file-name video dir)))
-        (misete-gt--fail on-error "yt-dlp did not write %s" video)
+        (misete-gt-process-fail on-error "yt-dlp did not write %s" video)
       (misete-gt-write-source
        id
        `((id . ,id)
@@ -196,8 +167,8 @@ it are kept.  ON-DONE and ON-ERROR are as in `misete-gt-add-youtube'."
    (let* ((file (read-file-name "Video file: " nil nil t))
           (name (read-string "Name in the library: " (file-name-base file))))
      (list file name (read-string "Title: " name))))
-  (misete-gt--check-programs (list (car misete-gt-hash-command) "cp"
-                                   misete-gt-ffprobe-program misete-gt-ffmpeg-program))
+  (misete-gt-process-check (list (car misete-gt-hash-command) "cp"
+                                 misete-gt-ffprobe-program misete-gt-ffmpeg-program))
   (let ((file (expand-file-name file)))
     (unless (file-regular-p file)
       (user-error "Not a file: %s" file))
@@ -207,7 +178,7 @@ it are kept.  ON-DONE and ON-ERROR are as in `misete-gt-add-youtube'."
      "hash" (append misete-gt-hash-command (list file))
      (lambda (status out err)
        (if (not (zerop status))
-           (misete-gt--fail on-error "cannot hash %s: %s" file (misete-gt-process-tail err 1))
+           (misete-gt-process-fail on-error "cannot hash %s: %s" file (misete-gt-process-tail err 1))
          (let* ((hash (car (split-string out)))
                 (existing (misete-gt-find-by-hash hash)))
            (if existing
@@ -229,8 +200,8 @@ JOB is a plist with :file, :id, :title, :on-done and :on-error."
      (lambda (status _out err)
        (if (zerop status)
            (misete-gt--file-probe (append (list :video video :dir dir) job))
-         (misete-gt--fail (plist-get job :on-error) "cannot copy %s: %s"
-                          (plist-get job :file) (misete-gt-process-tail err 1)))))))
+         (misete-gt-process-fail (plist-get job :on-error) "cannot copy %s: %s"
+                                 (plist-get job :file) (misete-gt-process-tail err 1)))))))
 
 (defun misete-gt--file-probe (job)
   "Run ffprobe on the copied video of JOB and save its output.
@@ -240,8 +211,8 @@ JOB is the plist of `misete-gt--file-copy' with :video and :dir."
                    "-show_format" "-show_streams" (plist-get job :video))
    (lambda (status out err)
      (if (not (zerop status))
-         (misete-gt--fail (plist-get job :on-error) "ffprobe cannot read %s: %s"
-                          (plist-get job :video) (misete-gt-process-tail err 1))
+         (misete-gt-process-fail (plist-get job :on-error) "ffprobe cannot read %s: %s"
+                                 (plist-get job :video) (misete-gt-process-tail err 1))
        (with-temp-file (expand-file-name "ffprobe.json" (plist-get job :dir))
          (setq buffer-file-coding-system 'utf-8-unix)
          (insert out))
@@ -277,9 +248,9 @@ JOB is the plist of `misete-gt--file-probe' with :ffprobe."
        (lambda (status _out err)
          (if (zerop status)
              (misete-gt--file-finish job)
-           (misete-gt--fail (plist-get job :on-error)
-                            "ffmpeg cannot extract the subtitles of %s: %s"
-                            (plist-get job :video) (misete-gt-process-tail err 1))))
+           (misete-gt-process-fail (plist-get job :on-error)
+                                   "ffmpeg cannot extract the subtitles of %s: %s"
+                                   (plist-get job :video) (misete-gt-process-tail err 1))))
        dir))))
 
 (defun misete-gt--file-finish (job)

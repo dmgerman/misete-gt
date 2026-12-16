@@ -129,18 +129,24 @@ FILE is read as UTF-8; JSON null and false are read as nil."
       (json-parse-buffer :object-type 'alist :array-type 'list
                          :null-object nil :false-object nil))))
 
+(defun misete-gt-write-json (file value)
+  "Write VALUE as pretty-printed UTF-8 JSON into FILE; return FILE.
+An alist is written as an object; lists and vectors as arrays (a value
+that must be an array even when empty is given as a vector); nil as
+null."
+  (with-temp-file file
+    (setq buffer-file-coding-system 'utf-8-unix)
+    (insert (decode-coding-string (json-serialize (misete-gt--json-value value)) 'utf-8))
+    (json-pretty-print-buffer)
+    (goto-char (point-max))
+    (insert "\n"))
+  file)
+
 (defun misete-gt-write-source (id record)
   "Write RECORD, an alist, as the source record of the video ID.
-Lists and vectors in RECORD are written as JSON arrays; a value that
-must be an array even when empty is given as a vector."
-  (let ((file (expand-file-name misete-gt-source-file (misete-gt-video-directory id))))
-    (with-temp-file file
-      (setq buffer-file-coding-system 'utf-8-unix)
-      (insert (decode-coding-string (json-serialize (misete-gt--json-value record)) 'utf-8))
-      (json-pretty-print-buffer)
-      (goto-char (point-max))
-      (insert "\n"))
-    file))
+See `misete-gt-write-json' for how values are written."
+  (misete-gt-write-json
+   (expand-file-name misete-gt-source-file (misete-gt-video-directory id)) record))
 
 (defun misete-gt--json-value (value)
   "Return VALUE ready for `json-serialize'.

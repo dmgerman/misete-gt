@@ -21,6 +21,7 @@
 
 (require 'seq)
 (require 'subr-x)
+(require 'misete-gt-library)
 
 (defconst misete-gt-process-log-buffer "*misete-gt*"
   "Name of the buffer logging the programs misete-gt runs.")
@@ -38,6 +39,35 @@
   "Return the programs in PROGRAMS not found in the variable `exec-path'.
 Each element of PROGRAMS is a program name or an absolute file name."
   (seq-remove #'executable-find programs))
+
+(defcustom misete-gt-yt-dlp-program "yt-dlp"
+  "The yt-dlp program."
+  :type 'string
+  :group 'misete-gt)
+
+(defcustom misete-gt-ffmpeg-program "ffmpeg"
+  "The ffmpeg program."
+  :type 'string
+  :group 'misete-gt)
+
+(defcustom misete-gt-ffprobe-program "ffprobe"
+  "The ffprobe program."
+  :type 'string
+  :group 'misete-gt)
+
+(defun misete-gt-process-check (programs)
+  "Signal a `user-error' if a program in PROGRAMS is not installed."
+  (when-let* ((missing (misete-gt-process-missing programs)))
+    (user-error "Not installed, needed by misete-gt: %s" (string-join missing ", "))))
+
+(defun misete-gt-process-fail (on-error format-string &rest args)
+  "Report a failure: FORMAT-STRING formatted with ARGS.
+The message is shown and logged, and passed to ON-ERROR if it is
+non-nil."
+  (let ((text (apply #'format format-string args)))
+    (misete-gt-process-log "error: %s" text)
+    (message "misete-gt: %s (see buffer %s)" text misete-gt-process-log-buffer)
+    (when on-error (funcall on-error text))))
 
 (defun misete-gt-process--drain (pipe)
   "Read the output still pending in PIPE, then delete it."
