@@ -10,7 +10,7 @@ The first language is Japanese.
 Design: `~/.emacs.d/ai/2026-12-16-misete-design.org`; measurements
 behind it: `~/.emacs.d/ai/2026-12-16-misete-prototype.org`.  Work is
 tracked in the superproject's beads, epic `emacs-nek` (stage 0 =
-`emacs-nek.8`).
+`emacs-nek.8`, transcription = `emacs-nek.7`).
 
 ## CRITICAL: Git Commit Policy
 
@@ -25,18 +25,20 @@ trailers.  Approval to commit is not approval to push.
 ```
 misete-gt/
 ├── misete-gt.el           # Entry point: commands (add-youtube, add-file)
-├── misete-gt-process.el   # Run external programs in the background, log
+├── misete-gt-transcribe.el # ffmpeg audio + CrispASR transcript (misete-gt-transcribe)
+├── misete-gt-process.el   # Run external programs in the background, log; program options
 ├── misete-gt-library.el   # Ids, directories, source record, subtitle rules (no processes)
 ├── readme.org             # User documentation (source of the Info manual)
 ├── Makefile, Makefile.common  # Build/test/lint; Makefile.common is a synced copy
 └── test/
     ├── misete-gt-test-helpers.el  # Temporary library, waiting, tiny videos
     ├── misete-gt-*-test.el        # One file per source file
-    └── fixtures/                  # fake-yt-dlp, ffprobe output
+    └── fixtures/                  # fake-yt-dlp, fake-crispasr, ffprobe output
 ```
 
 Each file requires only the files above it in the list below:
-`misete-gt-library` ← `misete-gt-process` ← `misete-gt`.
+`misete-gt-library` ← `misete-gt-process` ← `misete-gt-transcribe` ←
+`misete-gt`.
 
 ## Conventions
 
@@ -44,7 +46,7 @@ Each file requires only the files above it in the list below:
   `CI_EMACS_LIST = $(EMACS_31)`).  MELPA is not a concern yet.
 - External programs (yt-dlp, ffmpeg, ffprobe, shasum, later mpv and
   CrispASR) are requirements the user installs; check with
-  `misete-gt--check-programs` and report what is missing.
+  `misete-gt-process-check` and report what is missing.
 - Everything slow runs through `misete-gt-process-run` (background,
   callback with status, stdout, stderr).  Multi-step commands pass a
   plist from step to step, adding keys with `append` (no mutation).

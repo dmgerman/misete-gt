@@ -1,0 +1,30 @@
+#!/bin/sh
+# Stand-in for CrispASR in the misete-gt tests.  Writes OUTPUT.json for
+# `-of OUTPUT', in CrispASR's full-JSON shape, with a two-character
+# transcript; the chunk setting it was given is recorded in it.
+#   FAKE_CRISPASR_ARGS  file to which the arguments are written, one per line
+#   FAKE_CRISPASR_FAIL  if set, fail without writing anything
+if [ -n "$FAKE_CRISPASR_ARGS" ]; then
+  printf '%s\n' "$@" > "$FAKE_CRISPASR_ARGS"
+fi
+echo "crispasr: loading model" >&2
+if [ -n "$FAKE_CRISPASR_FAIL" ]; then
+  echo "crispasr: error: cannot read audio" >&2
+  exit 2
+fi
+out=""; audio=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -of) out="$2"; shift ;;
+    -f) audio="$2"; shift ;;
+  esac
+  shift
+done
+[ -f "$audio" ] || { echo "crispasr: no audio $audio" >&2; exit 3; }
+cat > "$out.json" <<JSON
+{"crispasr": {"chunk_seconds": "$CRISPASR_COHERE_V2_CHUNK_SECONDS"},
+ "transcription": [{"text": "はい。",
+   "words": [{"text": "は", "offsets": {"from": 100, "to": 200}},
+             {"text": "い。", "offsets": {"from": 200, "to": 400}}]}]}
+JSON
+echo "crispasr: transcribed 1.0s audio" >&2

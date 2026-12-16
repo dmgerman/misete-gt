@@ -101,6 +101,12 @@ the last step of adding it."
   (file-exists-p (expand-file-name misete-gt-source-file
                                    (misete-gt-video-directory id))))
 
+(defun misete-gt-library-ids ()
+  "Return the ids of the videos in the library, sorted."
+  (when (file-directory-p misete-gt-media-directory)
+    (seq-filter #'misete-gt-in-library-p
+                (directory-files misete-gt-media-directory nil "\\`[^.]"))))
+
 (defun misete-gt-find-by-hash (hash)
   "Return the id of the local video in the library whose hash is HASH, or nil.
 The same file added under another name has the same hash."

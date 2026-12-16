@@ -17,8 +17,10 @@ Emacs: read its transcript, move through it sentence by sentence, and
 play any sentence or word of it.  The first language is Japanese.
 
    misete-gt is being written in stages.  This version adds videos to a
-media library on disk, with their metadata and subtitles.  Reading and
-playing transcripts come in the next stages.
+media library on disk, with their metadata and subtitles, and
+transcribes them with speech recognition, with a start and an end time
+for every character.  Reading and playing transcripts come in the next
+stages.
 
 * Menu:
 
@@ -27,6 +29,7 @@ playing transcripts come in the next stages.
 * The media library::
 * Adding a video from YouTube::
 * Adding a local video::
+* Transcribing a video::
 * Progress and errors::
 * Configuration::
 * Running the tests::
@@ -40,12 +43,17 @@ Requirements
    • Emacs 31.1 or later.
    • The programs misete-gt runs, which must be installed separately:
 
-Program     Used for                                  macOS
-------------------------------------------------------------------------------
-‘yt-dlp’    downloading videos                        ‘brew install yt-dlp’
-‘ffmpeg’    merging downloads, extracting subtitles   ‘brew install ffmpeg’
-‘ffprobe’   reading a local video's metadata          (part of ffmpeg)
-‘shasum’    the content hash of a local video         (part of macOS)
+Program      Used for                                  macOS
+------------------------------------------------------------------------------------------------------------------------
+‘yt-dlp’     downloading videos                        ‘brew install yt-dlp’
+‘ffmpeg’     merging downloads, extracting subtitles   ‘brew install ffmpeg’
+‘ffprobe’    reading a local video's metadata          (part of ffmpeg)
+‘shasum’     the content hash of a local video         (part of macOS)
+‘crispasr’   transcribing                              CrispASR releases (https://github.com/CrispStrobe/CrispASR)
+
+   Transcribing also needs the Cohere Transcribe 2 model for CrispASR (a
+GGUF file, for example ‘cohere-transcribe-2-nano-q8_0.gguf’), set in
+‘misete-gt-crispasr-model’.
 
    misete-gt checks that the programs a command needs are installed
 before it starts, and names any that is missing.
@@ -64,7 +72,11 @@ misete-gt is not in a package archive yet.  Add its directory to
 
      (use-package misete-gt
        :load-path "~/.emacs.d/modules/dmg/misete-gt"
-       :commands (misete-gt-add-youtube misete-gt-add-file))
+       :commands (misete-gt-add-youtube misete-gt-add-file misete-gt-transcribe)
+       :custom
+       (misete-gt-crispasr-program "~/.local/share/crispasr/crispasr-macos-arm64/crispasr")
+       (misete-gt-crispasr-model
+        "~/.local/share/crispasr/models/cohere-transcribe-2-nano-q8_0.gguf"))
 
 
 File: misete-gt.info,  Node: The media library,  Next: Adding a video from YouTube,  Prev: Installation,  Up: Top
@@ -114,7 +126,7 @@ the background:
 already in the library is not downloaded again.
 
 
-File: misete-gt.info,  Node: Adding a local video,  Next: Progress and errors,  Prev: Adding a video from YouTube,  Up: Top
+File: misete-gt.info,  Node: Adding a local video,  Next: Transcribing a video,  Prev: Adding a video from YouTube,  Up: Top
 
 Adding a local video
 ********************
@@ -141,7 +153,39 @@ library, and a title.  In the background, it:
    A video does not need subtitles.
 
 
-File: misete-gt.info,  Node: Progress and errors,  Next: Configuration,  Prev: Adding a local video,  Up: Top
+File: misete-gt.info,  Node: Transcribing a video,  Next: Progress and errors,  Prev: Adding a local video,  Up: Top
+
+Transcribing a video
+********************
+
+‘M-x misete-gt-transcribe’ asks for a video in the library (the list
+shows each video's title, and which are already transcribed) and, in the
+background:
+
+  1. extracts its audio as 16 kHz mono WAV, the input the model expects
+     (‘audio-16k.wav’), unless it is already extracted
+  2. transcribes it with CrispASR and the Cohere Transcribe 2 model, and
+     saves CrispASR's output, with a start and an end time for every
+     character, as ‘cohere/plain.json’
+
+   The transcript is verbatim: fillers (はい, まあ, あの) are kept, so
+the text matches what is heard (‘misete-gt-transcript-mode’).  Cohere
+transcribes at most 15 seconds of audio at once
+(‘misete-gt-crispasr-chunk-seconds’): with longer pieces it can stop
+punctuating for minutes on a fast speaker.  A 20-minute video takes
+about 10 seconds on an Apple M2.
+
+   A video that is already transcribed is skipped.  With a prefix
+argument (‘C-u M-x misete-gt-transcribe’) it is transcribed again, and
+its previous transcript is kept as ‘cohere/plain.previous.json’.
+
+   ‘cohere/plain.json’ is written only when CrispASR succeeds, so a
+video is transcribed exactly when the file exists.  Next to it,
+‘cohere/crispasr.log’ holds CrispASR's messages and ‘cohere/run.json’
+records the command, the settings and how long it took.
+
+
+File: misete-gt.info,  Node: Progress and errors,  Next: Configuration,  Prev: Transcribing a video,  Up: Top
 
 Progress and errors
 *******************
@@ -151,9 +195,11 @@ library.  Every program misete-gt runs is logged in the buffer
 ‘*misete-gt*’, with the command, and the end of its error output when it
 fails.
 
-   It is possible to call both commands from Lisp, with two functions as
-optional arguments: one called with the source record when the video is
-in the library, and one called with the message if something fails:
+   It is possible to call the commands from Lisp, with two functions as
+optional arguments: one called when the command succeeds (with the
+source record for the commands that add videos, the transcript file for
+‘misete-gt-transcribe’), and one called with the message if something
+fails:
 
      (misete-gt-add-youtube "https://www.youtube.com/watch?v=bbV9AnA6muA"
                             (lambda (record) (message "added %s" (alist-get 'title record)))
@@ -165,16 +211,20 @@ File: misete-gt.info,  Node: Configuration,  Next: Running the tests,  Prev: Pro
 Configuration
 *************
 
-Variable                         Default                            Meaning
----------------------------------------------------------------------------------------------------------------
-‘misete-gt-media-directory’      ‘~/.local/share/misete-gt/media’   the media library
-‘misete-gt-subtitle-languages’   ‘("ja" "jpn")’                     languages of the subtitles kept
-‘misete-gt-youtube-format’       720p H.264 and AAC                 yt-dlp format of downloaded videos
-‘misete-gt-hash-length’          ‘6’                                digits of the hash in a local video's id
-‘misete-gt-yt-dlp-program’       ‘"yt-dlp"’                         the yt-dlp program
-‘misete-gt-ffmpeg-program’       ‘"ffmpeg"’                         the ffmpeg program
-‘misete-gt-ffprobe-program’      ‘"ffprobe"’                        the ffprobe program
-‘misete-gt-hash-command’         ‘("shasum" "-a" "256")’            command printing a file's SHA-256 hash
+Variable                             Default                            Meaning
+-------------------------------------------------------------------------------------------------------------------
+‘misete-gt-media-directory’          ‘~/.local/share/misete-gt/media’   the media library
+‘misete-gt-subtitle-languages’       ‘("ja" "jpn")’                     languages of the subtitles kept
+‘misete-gt-youtube-format’           720p H.264 and AAC                 yt-dlp format of downloaded videos
+‘misete-gt-hash-length’              ‘6’                                digits of the hash in a local video's id
+‘misete-gt-yt-dlp-program’           ‘"yt-dlp"’                         the yt-dlp program
+‘misete-gt-ffmpeg-program’           ‘"ffmpeg"’                         the ffmpeg program
+‘misete-gt-ffprobe-program’          ‘"ffprobe"’                        the ffprobe program
+‘misete-gt-hash-command’             ‘("shasum" "-a" "256")’            command printing a file's SHA-256 hash
+‘misete-gt-crispasr-program’         ‘"crispasr"’                       the CrispASR program
+‘misete-gt-crispasr-model’           not set                            the Cohere Transcribe 2 model file
+‘misete-gt-crispasr-chunk-seconds’   ‘15’                               longest audio Cohere transcribes at once
+‘misete-gt-transcript-mode’          ‘"verbatim"’                       keep fillers (‘"clean"’ removes them)
 
 
 File: misete-gt.info,  Node: Running the tests,  Prev: Configuration,  Up: Top
@@ -186,20 +236,22 @@ Running the tests
      make check-ci   # compile, lint, checkdoc, tests and manual on Emacs 31
 
    No test uses the network: the YouTube tests run a script in place of
-yt-dlp.  The tests of local videos make a small video with ffmpeg, and
-are skipped when ffmpeg, ffprobe or shasum is not installed.
+yt-dlp, and the transcription tests a script in place of CrispASR.  The
+tests of local videos and of transcription make a small video with
+ffmpeg, and are skipped when ffmpeg, ffprobe or shasum is not installed.
 
 
 Tag Table:
 Node: Top192
-Node: Requirements866
-Node: Installation1791
-Node: The media library2158
-Node: Adding a video from YouTube3388
-Node: Adding a local video4298
-Node: Progress and errors5501
-Node: Configuration6331
-Node: Running the tests7486
+Node: Requirements987
+Node: Installation2257
+Node: The media library2862
+Node: Adding a video from YouTube4092
+Node: Adding a local video5002
+Node: Transcribing a video6206
+Node: Progress and errors7701
+Node: Configuration8610
+Node: Running the tests10260
 
 End Tag Table
 
