@@ -1,0 +1,25 @@
+#!/bin/sh
+# Stand-in for yt-dlp in the misete-gt tests.  It writes the files the
+# real yt-dlp writes for `misete-gt-yt-dlp-arguments' (VIDEO.mp4,
+# VIDEO.info.json, VIDEO.ja.vtt), without the network.
+#   FAKE_YT_DLP_ARGS  file to which the arguments are written, one per line
+#   FAKE_YT_DLP_FAIL  if set, fail the way an outdated yt-dlp does (HTTP 403)
+if [ -n "$FAKE_YT_DLP_ARGS" ]; then
+  printf '%s\n' "$@" > "$FAKE_YT_DLP_ARGS"
+fi
+template=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --print) echo "Fakesite-Abc123"; exit 0 ;;
+    -o) template="$2"; shift ;;
+  esac
+  shift
+done
+if [ -n "$FAKE_YT_DLP_FAIL" ]; then
+  echo "ERROR: unable to download video data: HTTP Error 403: Forbidden" >&2
+  exit 1
+fi
+id="${template%.%(ext)s}"
+printf 'not a real video' > "$id.mp4"
+printf '{"title": "偽のタイトル", "channel": "Fake channel", "duration": 12, "language": "ja"}' > "$id.info.json"
+printf 'WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nこんにちは\n' > "$id.ja.vtt"

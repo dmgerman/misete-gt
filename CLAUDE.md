@@ -1,0 +1,58 @@
+# misete-gt - Quick Reference
+
+## Overview
+
+Study videos in Emacs: a media library of videos with their metadata
+and subtitles, transcripts with per-character times, and (in later
+stages) a reader that plays any sentence or word and uses yomikun-gt.
+The first language is Japanese.
+
+Design: `~/.emacs.d/ai/2026-12-16-misete-design.org`; measurements
+behind it: `~/.emacs.d/ai/2026-12-16-misete-prototype.org`.  Work is
+tracked in the superproject's beads, epic `emacs-nek` (stage 0 =
+`emacs-nek.8`).
+
+## CRITICAL: Git Commit Policy
+
+The superproject's CLAUDE.md (`~/.emacs.d/CLAUDE.md`) governs commits
+here.  Claude commits only what the user has approved: an approved
+bead's changes, or changes the user explicitly approves; otherwise it
+reports the changes as ready and does not commit.  No attribution
+trailers.  Approval to commit is not approval to push.
+
+## Files
+
+```
+misete-gt/
+├── misete-gt.el           # Entry point: commands (add-youtube, add-file)
+├── misete-gt-process.el   # Run external programs in the background, log
+├── misete-gt-library.el   # Ids, directories, source record, subtitle rules (no processes)
+├── readme.org             # User documentation (source of the Info manual)
+├── Makefile, Makefile.common  # Build/test/lint; Makefile.common is a synced copy
+└── test/
+    ├── misete-gt-test-helpers.el  # Temporary library, waiting, tiny videos
+    ├── misete-gt-*-test.el        # One file per source file
+    └── fixtures/                  # fake-yt-dlp, ffprobe output
+```
+
+Each file requires only the files above it in the list below:
+`misete-gt-library` ← `misete-gt-process` ← `misete-gt`.
+
+## Conventions
+
+- Emacs 31 only for now (`Package-Requires: ((emacs "31.1"))`,
+  `CI_EMACS_LIST = $(EMACS_31)`).  MELPA is not a concern yet.
+- External programs (yt-dlp, ffmpeg, ffprobe, shasum, later mpv and
+  CrispASR) are requirements the user installs; check with
+  `misete-gt--check-programs` and report what is missing.
+- Everything slow runs through `misete-gt-process-run` (background,
+  callback with status, stdout, stderr).  Multi-step commands pass a
+  plist from step to step, adding keys with `append` (no mutation).
+- Read and write JSON as UTF-8 (`misete-gt-read-json-file`,
+  `misete-gt-write-source`).
+- Never use YouTube's automatic captions.
+- Tests are written with the code.  No test uses the network; tests
+  needing a program skip when it is missing.  `make test`,
+  `make check-ci`.
+- User documentation follows `~/.emacs.d/ai/writing-style.md`: every
+  sentence literally true, no figurative language.

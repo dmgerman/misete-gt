@@ -1,0 +1,148 @@
+#+TITLE: misete-gt
+#+AUTHOR: Daniel M. German
+#+LANGUAGE: en
+#+OPTIONS: ':t toc:2 num:nil author:t
+#+TEXINFO_FILENAME: misete-gt.info
+#+TEXINFO_DIR_CATEGORY: Emacs
+#+TEXINFO_DIR_TITLE: misete-gt: (misete-gt).
+#+TEXINFO_DIR_DESC: Study videos in Emacs.
+
+misete-gt (見せて, "show me") makes it possible to study a video in
+Emacs: read its transcript, move through it sentence by sentence, and
+play any sentence or word of it.  The first language is Japanese.
+
+misete-gt is being written in stages.  This version adds videos to a
+media library on disk, with their metadata and subtitles.  Reading and
+playing transcripts come in the next stages.
+
+* Requirements
+
+- Emacs 31.1 or later.
+- The programs misete-gt runs, which must be installed separately:
+
+| Program     | Used for                                  | macOS                  |
+|-------------+-------------------------------------------+------------------------|
+| =yt-dlp=    | downloading videos                        | =brew install yt-dlp=  |
+| =ffmpeg=    | merging downloads, extracting subtitles   | =brew install ffmpeg=  |
+| =ffprobe=   | reading a local video's metadata          | (part of ffmpeg)       |
+| =shasum=    | the content hash of a local video         | (part of macOS)        |
+
+misete-gt checks that the programs a command needs are installed before
+it starts, and names any that is missing.
+
+Keep yt-dlp up to date: YouTube changes often, and an old yt-dlp fails
+with "HTTP Error 403".  misete-gt says so when it happens.
+
+* Installation
+
+misete-gt is not in a package archive yet.  Add its directory to
+=load-path= and load it:
+
+#+begin_src emacs-lisp
+(use-package misete-gt
+  :load-path "~/.emacs.d/modules/dmg/misete-gt"
+  :commands (misete-gt-add-youtube misete-gt-add-file))
+#+end_src
+
+* The media library
+
+The media library is a directory, =misete-gt-media-directory=
+(=~/.local/share/misete-gt/media/= by default), with one directory per
+video.  The name of a video's directory is its id:
+
+- for a YouTube video, its video id, for example =bbV9AnA6muA=
+- for a video from another site, the site's name and its id there, for
+  example =vimeo-123456789=
+- for a local video, a name you give, a hyphen, and the first six
+  digits of a hash of the file's content, for example
+  =tabemono-podcast-3f9a2c=.  The same file added again has the same
+  hash, so misete-gt finds it in the library instead of copying it
+  again, whatever name you give it the second time.
+
+Each video's directory holds the video, its metadata, its subtitles,
+and a source record, =source.json=.  The source record says where the
+video came from, when it was added, its title and duration, the name of
+its video file, and which subtitles it has.  misete-gt writes the
+source record last, so a video is in the library only when everything
+else is there.
+
+* Adding a video from YouTube
+
+=M-x misete-gt-add-youtube= asks for the video's URL and downloads, in
+the background:
+
+- the video, at most 720 lines high, as H.264 and AAC in an MP4 file
+  (=misete-gt-youtube-format=)
+- its metadata, as written by yt-dlp (=ID.info.json=)
+- the subtitles written by the uploader, in the languages of
+  =misete-gt-subtitle-languages= (Japanese by default), as =ID.ja.vtt=.
+  YouTube's automatic captions are never downloaded: they are less
+  accurate than a transcript made by speech recognition, and are
+  written as lines that repeat as they scroll.
+
+The URL can also be a video on another site yt-dlp supports.  A video
+already in the library is not downloaded again.
+
+* Adding a local video
+
+=M-x misete-gt-add-file= asks for the video file, a name for it in the
+library, and a title.  In the background, it:
+
+1. computes the hash of the file, and stops if the file is already in
+   the library
+2. copies the file into the video's directory, as it is (it is not
+   converted: mpv and ffmpeg read any format)
+3. saves the output of ffprobe (the streams, the duration) as
+   =ffprobe.json=
+4. copies the subtitle files next to the video whose name starts with
+   the video's name: =My Show 01.mkv= brings =My Show 01.srt= and =My
+   Show 01.ja.vtt=, renamed after the id (=.srt=, =.vtt=, =.ass= and
+   =.ssa= files)
+5. writes each subtitle stream inside the video that holds text, in a
+   language of =misete-gt-subtitle-languages= or with no language, as
+   a SubRip file, =ID.trackN.LANG.srt=.  Subtitle streams that are
+   images (PGS, VobSub) cannot be written as text; they are listed in
+   the source record.
+
+A video does not need subtitles.
+
+* Progress and errors
+
+Each command shows a message when it starts and when the video is in
+the library.  Every program misete-gt runs is logged in the buffer
+=*misete-gt*=, with the command, and the end of its error output when
+it fails.
+
+It is possible to call both commands from Lisp, with two functions as
+optional arguments: one called with the source record when the video
+is in the library, and one called with the message if something fails:
+
+#+begin_src emacs-lisp
+(misete-gt-add-youtube "https://www.youtube.com/watch?v=bbV9AnA6muA"
+                       (lambda (record) (message "added %s" (alist-get 'title record)))
+                       (lambda (text) (message "failed: %s" text)))
+#+end_src
+
+* Configuration
+
+| Variable                       | Default                          | Meaning                                  |
+|--------------------------------+----------------------------------+------------------------------------------|
+| =misete-gt-media-directory=    | =~/.local/share/misete-gt/media= | the media library                        |
+| =misete-gt-subtitle-languages= | =("ja" "jpn")=                   | languages of the subtitles kept          |
+| =misete-gt-youtube-format=     | 720p H.264 and AAC               | yt-dlp format of downloaded videos       |
+| =misete-gt-hash-length=        | =6=                              | digits of the hash in a local video's id |
+| =misete-gt-yt-dlp-program=     | ="yt-dlp"=                       | the yt-dlp program                       |
+| =misete-gt-ffmpeg-program=     | ="ffmpeg"=                       | the ffmpeg program                       |
+| =misete-gt-ffprobe-program=    | ="ffprobe"=                      | the ffprobe program                      |
+| =misete-gt-hash-command=       | =("shasum" "-a" "256")=          | command printing a file's SHA-256 hash   |
+
+* Running the tests
+
+#+begin_src sh
+make test       # with the emacs on PATH
+make check-ci   # compile, lint, checkdoc, tests and manual on Emacs 31
+#+end_src
+
+No test uses the network: the YouTube tests run a script in place of
+yt-dlp.  The tests of local videos make a small video with ffmpeg, and
+are skipped when ffmpeg, ffprobe or shasum is not installed.
