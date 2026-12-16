@@ -39,9 +39,19 @@
 (require 'misete-gt-punctuate)
 (require 'misete-gt-mpv)
 
-(defcustom misete-gt-play-padding 50
-  "Milliseconds of sound played before and after a sentence or phrase."
-  :type 'natnum
+(defcustom misete-gt-play-padding-before 50
+  "Milliseconds of sound played before a sentence, phrase or word.
+A negative value starts that many milliseconds into it."
+  :type 'integer
+  :group 'misete-gt)
+
+(defcustom misete-gt-play-padding-after -30
+  "Milliseconds of sound played after a sentence, phrase or word.
+A negative value stops that many milliseconds before its end.  The
+default is negative because playback already runs past the end by the
+time mpv reports its position and pauses: with no padding, single words
+were heard ending late; -30 sounded right to the user."
+  :type 'integer
   :group 'misete-gt)
 
 (defcustom misete-gt-use-yomikun t
@@ -259,9 +269,18 @@ numbers)."
   (misete-gt-mpv-quit misete-gt-reader--player)
   (setq misete-gt-reader--player nil))
 
+(defun misete-gt-reader-play-time (time)
+  "Return the (START . END) to play, in milliseconds, for TIME.
+TIME is the (START . END) of a range.  The padding options widen it,
+or narrow it when they are negative.  The result starts at 0 or later,
+and ends at least 10 milliseconds after it starts."
+  (let ((start (max 0 (- (car time) misete-gt-play-padding-before))))
+    (cons start (max (+ start 10) (+ (cdr time) misete-gt-play-padding-after)))))
+
 (defun misete-gt-reader-play-range (range)
   "Play RANGE, (BEG . END) buffer positions, and highlight it while it plays."
   (let* ((time (misete-gt-reader-range-time range))
+         (play (misete-gt-reader-play-time time))
          (buffer (current-buffer))
          (player (misete-gt-reader--player)))
     (misete-gt-mpv-stop player)
@@ -270,8 +289,8 @@ numbers)."
     (overlay-put misete-gt-reader--playing 'face 'misete-gt-playing)
     (let ((overlay misete-gt-reader--playing))
       (misete-gt-mpv-play player
-                          (/ (max 0 (- (car time) misete-gt-play-padding)) 1000.0)
-                          (/ (+ (cdr time) misete-gt-play-padding) 1000.0)
+                          (/ (car play) 1000.0)
+                          (/ (cdr play) 1000.0)
                           (lambda ()
                             (delete-overlay overlay)
                             (when (buffer-live-p buffer)

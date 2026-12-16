@@ -62,6 +62,17 @@ RUNS is a list of (RUN-TEXT FROM TO).  yomikun-gt is not used."
                             (should (equal (misete-gt-reader-word-range) (cons (point-min) (+ (point-min) 4))))
                             (should (equal (misete-gt-reader-range-time (misete-gt-reader-word-range)) '(0 . 400)))))
 
+(ert-deftest misete-gt-test-play-time-padding ()
+  "Padding widens the time played; negative padding narrows it."
+  (let ((misete-gt-play-padding-before 50) (misete-gt-play-padding-after 0))
+    (should (equal (misete-gt-reader-play-time '(1000 . 1300)) '(950 . 1300)))
+    (should (equal (misete-gt-reader-play-time '(20 . 300)) '(0 . 300))))
+  (let ((misete-gt-play-padding-before 50) (misete-gt-play-padding-after -10))
+    (should (equal (misete-gt-reader-play-time '(1000 . 1300)) '(950 . 1290))))
+  (let ((misete-gt-play-padding-before -100) (misete-gt-play-padding-after -100))
+    ;; Never shorter than 10 ms.
+    (should (equal (misete-gt-reader-play-time '(1000 . 1150)) '(1100 . 1110)))))
+
 (ert-deftest misete-gt-test-word-range-none ()
   "On an empty line there is no word."
   (misete-gt-test-with-text "はい。いいえ。" '(("はい。" 0 300) ("いいえ。" 500 900))

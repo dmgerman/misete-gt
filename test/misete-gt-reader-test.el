@@ -124,7 +124,7 @@
              (should misete-gt-reader--playing)
              (should (equal (overlay-start misete-gt-reader--playing) (point)))
              (should (misete-gt-test-wait (lambda () (null misete-gt-reader--playing)) 5))
-             (should (<= 1.3 (misete-gt-mpv-position misete-gt-reader--player) 1.6))
+             (should (<= 1.25 (misete-gt-mpv-position misete-gt-reader--player) 1.6))
              (misete-gt-replay)
              (should misete-gt-reader--playing)
              (setq process (misete-gt-mpv-process misete-gt-reader--player)))
