@@ -15,9 +15,9 @@ misete-gt is being written in stages.  This version adds videos to a
 media library on disk, with their metadata and subtitles, transcribes
 them with speech recognition, with a start and an end time for every
 character, restores the punctuation the speech recognition left out,
-and shows a transcript in a buffer where any sentence or phrase can be
-played.  Playing single words, and the word lookups of
-yomikun-gt, come in the next stages.
+and shows a transcript in a buffer where any sentence, phrase or word
+can be played.  The word lookups of yomikun-gt come in the next
+stage.
 
 * Requirements
 
@@ -35,6 +35,9 @@ yomikun-gt, come in the next stages.
 
 Restoring punctuation needs the [[https://github.com/karthink/gptel][gptel]] package with an OpenAI backend
 (an API key), and sends the transcript's text to OpenAI.
+
+Playing single words needs [[https://github.com/dmgerman/yomikun-gt][yomikun-gt]], configured with MeCab and
+UniDic; without it, sentences and phrases can still be played.
 
 Transcribing also needs the Cohere Transcribe 2 model for CrispASR (a
 GGUF file, for example =cohere-transcribe-2-nano-q8_0.gguf=), set in
@@ -206,7 +209,8 @@ longer.  A short sentence is one phrase.
 | =b=   | =misete-gt-previous-phrase=   | move to the start of the previous one    |
 | =SPC= | =misete-gt-play-sentence=     | play the sentence at point               |
 | =RET= | =misete-gt-play-phrase=       | play the phrase at point                 |
-| =r=   | =misete-gt-replay=            | play the last sentence or phrase again   |
+| =w=   | =misete-gt-play-word=         | play the word at point                   |
+| =r=   | =misete-gt-replay=            | play the last sentence, phrase or word again |
 | =s=   | =misete-gt-stop=              | stop playing                             |
 | =q=   | =quit-window=                 | close the window                         |
 
@@ -219,6 +223,22 @@ the buffer stops its mpv.
 
 To play the sound only, without the video window, set
 =misete-gt-mpv-arguments= to =("--no-video")=.
+
+** Words
+
+When yomikun-gt is installed, =misete-gt-open= has it process the
+transcript: yomikun-gt splits the text into words with MeCab, and
+colours them by part of speech and by whether you know them, as in any
+buffer it processes.  =w= then plays the word at point, from its first
+character's start to its last character's end.  A word yomikun-gt
+leaves alone (in Latin letters, for example "iPad") is the word around
+point.  yomikun-gt only adds text properties and overlays, so the text
+and its times are not changed.
+
+Set =misete-gt-use-yomikun= to nil to open transcripts without
+yomikun-gt.  If yomikun-gt cannot process the transcript (MeCab not
+configured, for example), the transcript opens without words and a
+message says why.
 
 * Progress and errors
 
@@ -260,6 +280,7 @@ fails:
 | =misete-gt-sentence-max=       | =250=                            | longest sentence before a pause splits it |
 | =misete-gt-phrase-max=         | =80=                             | longest phrase before a pause splits it  |
 | =misete-gt-play-padding=       | =50=                             | milliseconds played around a range       |
+| =misete-gt-use-yomikun=        | =t=                              | split transcripts into words with yomikun-gt |
 | =misete-gt-mpv-program=        | ="mpv"=                          | the mpv program                          |
 | =misete-gt-mpv-arguments=      | =("--force-window=yes")=         | extra arguments for mpv                  |
 
@@ -277,3 +298,15 @@ with ffmpeg, and are skipped when ffmpeg, ffprobe or shasum is not
 installed.  The playing tests run mpv without a window or sound, and
 are skipped when mpv is not installed.  The punctuation tests use a
 stand-in for the language model.
+
+The test of words with the real yomikun-gt and MeCab runs only when
+these environment variables are set, and is skipped otherwise:
+
+#+begin_src sh
+MISETE_GT_YOMIKUN_LOAD_PATH=~/path/yomikun-gt:~/path/emacsql:~/path/pos-tip \
+MISETE_GT_MECAB_DICT_DIR=~/path/MecabUnidic/support \
+MISETE_GT_MECAB_BINARY=/opt/homebrew/bin/mecab \
+make test
+#+end_src
+
+It uses a temporary word-status database, not yours.

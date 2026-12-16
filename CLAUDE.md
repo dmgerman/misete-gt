@@ -11,7 +11,7 @@ Design: `~/.emacs.d/ai/2026-12-16-misete-design.org`; measurements
 behind it: `~/.emacs.d/ai/2026-12-16-misete-prototype.org`.  Work is
 tracked in the superproject's beads, epic `emacs-nek` (stage 0 =
 `emacs-nek.8`, transcription = `emacs-nek.7`, stage 1 = `emacs-nek.4`,
-punctuation = `emacs-nek.9`).
+punctuation = `emacs-nek.9`, stage 2 = `emacs-nek.5`).
 
 ## CRITICAL: Git Commit Policy
 
@@ -69,6 +69,13 @@ Each file requires only the files above it in the list below:
 - Restored punctuation may only add or remove characters matching
   `misete-gt-transcript-untimed-regexp`; anything else is rejected,
   so the per-character times stay valid.
+- yomikun-gt is optional (`misete-gt-use-yomikun`); it only adds text
+  properties (`begin`, `end`, `yomikun-gt-morph`, ...) and overlays,
+  inside `with-silent-modifications`, so it works on the read-only
+  reader buffer.  It sends MeCab the text with line breaks turned into
+  spaces, in chunks of up to 7,000 bytes.
+- The real-yomikun test is opt-in: `MISETE_GT_YOMIKUN_LOAD_PATH`,
+  `MISETE_GT_MECAB_DICT_DIR`, `MISETE_GT_MECAB_BINARY` (see readme).
 - Tests are written with the code.  No test uses the network; tests
   needing a program skip when it is missing.  `make test`,
   `make check-ci`.

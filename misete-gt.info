@@ -20,9 +20,8 @@ play any sentence or word of it.  The first language is Japanese.
 media library on disk, with their metadata and subtitles, transcribes
 them with speech recognition, with a start and an end time for every
 character, restores the punctuation the speech recognition left out, and
-shows a transcript in a buffer where any sentence or phrase can be
-played.  Playing single words, and the word lookups of yomikun-gt, come
-in the next stages.
+shows a transcript in a buffer where any sentence, phrase or word can be
+played.  The word lookups of yomikun-gt come in the next stage.
 
 * Menu:
 
@@ -37,6 +36,12 @@ in the next stages.
 * Progress and errors::
 * Configuration::
 * Running the tests::
+
+-- The Detailed Node Listing --
+
+Reading a transcript and playing it
+
+* Words::
 
 
 File: misete-gt.info,  Node: Requirements,  Next: Installation,  Prev: Top,  Up: Top
@@ -59,6 +64,10 @@ Program      Used for                                  macOS
    Restoring punctuation needs the gptel
 (https://github.com/karthink/gptel) package with an OpenAI backend (an
 API key), and sends the transcript's text to OpenAI.
+
+   Playing single words needs yomikun-gt
+(https://github.com/dmgerman/yomikun-gt), configured with MeCab and
+UniDic; without it, sentences and phrases can still be played.
 
    Transcribing also needs the Cohere Transcribe 2 model for CrispASR (a
 GGUF file, for example ‘cohere-transcribe-2-nano-q8_0.gguf’), set in
@@ -238,7 +247,8 @@ because the times are attached to the characters.
    A sentence ends after 。, ?, !, ？ or ！ (with a closing bracket
 after it, such as 」).  A period does not end a sentence, because in
 Japanese text it is mostly a decimal point.  Sentences are kept whole,
-so that yomikun-gt can analyse each one as a sentence; a sentence longer
+because yomikun-gt sends the text to MeCab with each line break turned
+into a space, which MeCab takes as a word boundary; a sentence longer
 than ‘misete-gt-sentence-max’ characters (250) is split at its longest
 pause, where the speaker stops longest.
 
@@ -248,14 +258,15 @@ so that a part of it can be played on its own: a sentence longer than
 longer.  A short sentence is one phrase.
 
 Key     Command                         Effect
----------------------------------------------------------------------------------
+---------------------------------------------------------------------------------------
 ‘n’     ‘misete-gt-next-sentence’       move to the start of the next sentence
 ‘p’     ‘misete-gt-previous-sentence’   move to the start of the previous one
 ‘f’     ‘misete-gt-next-phrase’         move to the start of the next phrase
 ‘b’     ‘misete-gt-previous-phrase’     move to the start of the previous one
 ‘SPC’   ‘misete-gt-play-sentence’       play the sentence at point
 ‘RET’   ‘misete-gt-play-phrase’         play the phrase at point
-‘r’     ‘misete-gt-replay’              play the last sentence or phrase again
+‘w’     ‘misete-gt-play-word’           play the word at point
+‘r’     ‘misete-gt-replay’              play the last sentence, phrase or word again
 ‘s’     ‘misete-gt-stop’                stop playing
 ‘q’     ‘quit-window’                   close the window
 
@@ -268,6 +279,30 @@ the buffer stops its mpv.
 
    To play the sound only, without the video window, set
 ‘misete-gt-mpv-arguments’ to ‘("--no-video")’.
+
+* Menu:
+
+* Words::
+
+
+File: misete-gt.info,  Node: Words,  Up: Reading a transcript and playing it
+
+Words
+=====
+
+When yomikun-gt is installed, ‘misete-gt-open’ has it process the
+transcript: yomikun-gt splits the text into words with MeCab, and
+colours them by part of speech and by whether you know them, as in any
+buffer it processes.  ‘w’ then plays the word at point, from its first
+character's start to its last character's end.  A word yomikun-gt leaves
+alone (in Latin letters, for example "iPad") is the word around point.
+yomikun-gt only adds text properties and overlays, so the text and its
+times are not changed.
+
+   Set ‘misete-gt-use-yomikun’ to nil to open transcripts without
+yomikun-gt.  If yomikun-gt cannot process the transcript (MeCab not
+configured, for example), the transcript opens without words and a
+message says why.
 
 
 File: misete-gt.info,  Node: Progress and errors,  Next: Configuration,  Prev: Reading a transcript and playing it,  Up: Top
@@ -297,7 +332,7 @@ Configuration
 *************
 
 Variable                             Default                            Meaning
---------------------------------------------------------------------------------------------------------------------
+-----------------------------------------------------------------------------------------------------------------------
 ‘misete-gt-media-directory’          ‘~/.local/share/misete-gt/media’   the media library
 ‘misete-gt-subtitle-languages’       ‘("ja" "jpn")’                     languages of the subtitles kept
 ‘misete-gt-youtube-format’           720p H.264 and AAC                 yt-dlp format of downloaded videos
@@ -315,6 +350,7 @@ Variable                             Default                            Meaning
 ‘misete-gt-sentence-max’             ‘250’                              longest sentence before a pause splits it
 ‘misete-gt-phrase-max’               ‘80’                               longest phrase before a pause splits it
 ‘misete-gt-play-padding’             ‘50’                               milliseconds played around a range
+‘misete-gt-use-yomikun’              ‘t’                                split transcripts into words with yomikun-gt
 ‘misete-gt-mpv-program’              ‘"mpv"’                            the mpv program
 ‘misete-gt-mpv-arguments’            ‘("--force-window=yes")’           extra arguments for mpv
 
@@ -335,20 +371,31 @@ The playing tests run mpv without a window or sound, and are skipped
 when mpv is not installed.  The punctuation tests use a stand-in for the
 language model.
 
+   The test of words with the real yomikun-gt and MeCab runs only when
+these environment variables are set, and is skipped otherwise:
+
+     MISETE_GT_YOMIKUN_LOAD_PATH=~/path/yomikun-gt:~/path/emacsql:~/path/pos-tip \
+     MISETE_GT_MECAB_DICT_DIR=~/path/MecabUnidic/support \
+     MISETE_GT_MECAB_BINARY=/opt/homebrew/bin/mecab \
+     make test
+
+   It uses a temporary word-status database, not yours.
+
 
 Tag Table:
 Node: Top192
-Node: Requirements1216
-Node: Installation2734
-Node: The media library3392
-Node: Adding a video from YouTube4622
-Node: Adding a local video5532
-Node: Transcribing a video6736
-Node: Restoring the punctuation8237
-Node: Reading a transcript and playing it9648
-Node: Progress and errors12188
-Node: Configuration13112
-Node: Running the tests15558
+Node: Requirements1275
+Node: Installation2966
+Node: The media library3624
+Node: Adding a video from YouTube4854
+Node: Adding a local video5764
+Node: Transcribing a video6968
+Node: Restoring the punctuation8469
+Node: Reading a transcript and playing it9880
+Node: Words12591
+Node: Progress and errors13429
+Node: Configuration14353
+Node: Running the tests16927
 
 End Tag Table
 

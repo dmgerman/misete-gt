@@ -23,6 +23,13 @@
 ;; Playing a sentence or a phrase starts an mpv for the buffer, if it
 ;; has none, and plays the range from its first character's start to
 ;; its last character's end, highlighted while it plays.
+;;
+;; When yomikun-gt is installed, the buffer is processed by it
+;; (`yomikun-gt-do-buffer'), which splits the text into words with
+;; MeCab and puts each word's range on its characters (text properties
+;; `begin' and `end'); a single word can then be played.  yomikun-gt
+;; only adds text properties and overlays, so the text and its times
+;; are unchanged.
 
 ;;; Code:
 
@@ -36,6 +43,15 @@
   "Milliseconds of sound played before and after a sentence or phrase."
   :type 'natnum
   :group 'misete-gt)
+
+(defcustom misete-gt-use-yomikun t
+  "Non-nil means process transcript buffers with yomikun-gt, if installed.
+yomikun-gt splits the text into words, which can then be played one by
+one."
+  :type 'boolean
+  :group 'misete-gt)
+
+(declare-function yomikun-gt-do-buffer "ext:yomikun-gt")
 
 (defface misete-gt-playing
   '((t :inherit highlight))
@@ -68,6 +84,7 @@ transcribed again or its punctuation restored.")
   "b" #'misete-gt-previous-phrase
   "SPC" #'misete-gt-play-sentence
   "RET" #'misete-gt-play-phrase
+  "w" #'misete-gt-play-word
   "r" #'misete-gt-replay
   "s" #'misete-gt-stop)
 
@@ -126,6 +143,7 @@ Its punctuated text is shown if it has one (see `misete-gt-punctuate')."
             (setq misete-gt-reader-id id
                   misete-gt-reader--sources sources)
             (misete-gt-reader-insert (misete-gt-video-transcript id))
+            (misete-gt-reader--yomikun)
             (goto-char (point-min))
             (set-buffer-modified-p nil)))))
     (pop-to-buffer-same-window buffer)
@@ -137,6 +155,16 @@ Its punctuated text is shown if it has one (see `misete-gt-punctuate')."
             (and (file-exists-p file)
                  (file-attribute-modification-time (file-attributes file))))
           (list (misete-gt-transcript-file id) (misete-gt-punctuation-file id))))
+
+(defun misete-gt-reader--yomikun ()
+  "Process the buffer with yomikun-gt, if it is used and installed.
+A failure (MeCab not configured, for example) is reported, and the
+buffer stays usable without words."
+  (when (and misete-gt-use-yomikun (require 'yomikun-gt nil t))
+    (condition-case err
+        (yomikun-gt-do-buffer)
+      (error (message "misete-gt: yomikun-gt could not process the transcript: %s"
+                      (error-message-string err))))))
 
 ;;;; Ranges
 
@@ -153,6 +181,20 @@ point.  On an empty line, the range is that of the next sentence."
                 (previous-single-property-change pos property nil (point-min))
               pos)
             (next-single-property-change pos property nil (point-max))))))
+
+(defun misete-gt-reader-word-range (&optional pos)
+  "Return the range (BEG . END) of the word at POS (default point), or nil.
+The word is yomikun-gt's word (morph) at POS if there is one; otherwise
+the word around POS, for words yomikun-gt leaves alone (Latin letters,
+numbers)."
+  (let ((pos (or pos (point))))
+    (if (get-text-property pos 'yomikun-gt-morph)
+        (cons (get-text-property pos 'begin) (get-text-property pos 'end))
+      (save-excursion
+        (goto-char pos)
+        (when-let* ((bounds (bounds-of-thing-at-point 'word))
+                    ((get-text-property (car bounds) 'misete-gt-start)))
+          bounds)))))
 
 (defun misete-gt-reader-range-time (range)
   "Return (START . END), in milliseconds, of RANGE of buffer positions."
@@ -249,8 +291,14 @@ point.  On an empty line, the range is that of the next sentence."
   (misete-gt-reader-play-range (or (misete-gt-reader-range 'misete-gt-phrase)
                                    (user-error "No phrase here"))))
 
+(defun misete-gt-play-word ()
+  "Play the word at point."
+  (interactive)
+  (misete-gt-reader-play-range (or (misete-gt-reader-word-range)
+                                   (user-error "No word here"))))
+
 (defun misete-gt-replay ()
-  "Play again the last sentence or phrase played."
+  "Play again the last sentence, phrase or word played."
   (interactive)
   (misete-gt-reader-play-range (or misete-gt-reader--last-range
                                    (user-error "Nothing played yet"))))
