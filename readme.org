@@ -12,10 +12,11 @@ Emacs: read its transcript, move through it sentence by sentence, and
 play any sentence or word of it.  The first language is Japanese.
 
 misete-gt is being written in stages.  This version adds videos to a
-media library on disk, with their metadata and subtitles, and
-transcribes them with speech recognition, with a start and an end time
-for every character.  Reading and playing transcripts come in the next
-stages.
+media library on disk, with their metadata and subtitles, transcribes
+them with speech recognition, with a start and an end time for every
+character, and shows a transcript in a buffer where any sentence or
+phrase can be played.  Playing single words, and the word lookups of
+yomikun-gt, come in the next stages.
 
 * Requirements
 
@@ -29,6 +30,7 @@ stages.
 | =ffprobe=   | reading a local video's metadata          | (part of ffmpeg)       |
 | =shasum=    | the content hash of a local video         | (part of macOS)        |
 | =crispasr=  | transcribing                              | [[https://github.com/CrispStrobe/CrispASR][CrispASR releases]]  |
+| =mpv=       | playing                                   | =brew install mpv=     |
 
 Transcribing also needs the Cohere Transcribe 2 model for CrispASR (a
 GGUF file, for example =cohere-transcribe-2-nano-q8_0.gguf=), set in
@@ -48,7 +50,8 @@ misete-gt is not in a package archive yet.  Add its directory to
 #+begin_src emacs-lisp
 (use-package misete-gt
   :load-path "~/.emacs.d/modules/dmg/misete-gt"
-  :commands (misete-gt-add-youtube misete-gt-add-file misete-gt-transcribe)
+  :commands (misete-gt-add-youtube misete-gt-add-file misete-gt-transcribe
+             misete-gt-open)
   :custom
   (misete-gt-crispasr-program "~/.local/share/crispasr/crispasr-macos-arm64/crispasr")
   (misete-gt-crispasr-model
@@ -145,6 +148,47 @@ is transcribed exactly when the file exists.  Next to it,
 =cohere/crispasr.log= holds CrispASR's messages and =cohere/run.json=
 records the command, the settings and how long it took.
 
+* Reading a transcript and playing it
+
+=M-x misete-gt-open= asks for a transcribed video and shows its
+transcript in a buffer: one sentence per line, with an empty line
+between sentences, as subtitles are laid out.  The buffer is
+read-only, because the times are attached to the characters.
+
+A sentence ends after 。, ?, !, ？ or ！ (with a closing bracket after
+it, such as 」).  A period does not end a sentence, because in Japanese
+text it is mostly a decimal point.  Sentences are kept whole, so that
+yomikun-gt can analyse each one as a sentence; a sentence longer than
+=misete-gt-sentence-max= characters (250) is split at its longest
+pause, where the speaker stops longest.
+
+A long sentence is also divided into phrases, at its longest pauses,
+so that a part of it can be played on its own: a sentence longer than
+=misete-gt-phrase-max= characters (80) is divided until no phrase is
+longer.  A short sentence is one phrase.
+
+| Key   | Command                       | Effect                                   |
+|-------+-------------------------------+------------------------------------------|
+| =n=   | =misete-gt-next-sentence=     | move to the start of the next sentence   |
+| =p=   | =misete-gt-previous-sentence= | move to the start of the previous one    |
+| =f=   | =misete-gt-next-phrase=       | move to the start of the next phrase     |
+| =b=   | =misete-gt-previous-phrase=   | move to the start of the previous one    |
+| =SPC= | =misete-gt-play-sentence=     | play the sentence at point               |
+| =RET= | =misete-gt-play-phrase=       | play the phrase at point                 |
+| =r=   | =misete-gt-replay=            | play the last sentence or phrase again   |
+| =s=   | =misete-gt-stop=              | stop playing                             |
+| =q=   | =quit-window=                 | close the window                         |
+
+The first time something is played, misete-gt starts mpv on the video,
+paused, in its own window.  Playing a sentence or a phrase plays it
+from its first character's start to its last character's end, with
+=misete-gt-play-padding= milliseconds (50) of sound before and after,
+and highlights it while it plays (face =misete-gt-playing=).  Killing
+the buffer stops its mpv.
+
+To play the sound only, without the video window, set
+=misete-gt-mpv-arguments= to =("--no-video")=.
+
 * Progress and errors
 
 Each command shows a message when it starts and when the video is in
@@ -180,6 +224,11 @@ fails:
 | =misete-gt-crispasr-model=     | not set                          | the Cohere Transcribe 2 model file       |
 | =misete-gt-crispasr-chunk-seconds= | =15=                         | longest audio Cohere transcribes at once |
 | =misete-gt-transcript-mode=    | ="verbatim"=                     | keep fillers (="clean"= removes them)    |
+| =misete-gt-sentence-max=       | =250=                            | longest sentence before a pause splits it |
+| =misete-gt-phrase-max=         | =80=                             | longest phrase before a pause splits it  |
+| =misete-gt-play-padding=       | =50=                             | milliseconds played around a range       |
+| =misete-gt-mpv-program=        | ="mpv"=                          | the mpv program                          |
+| =misete-gt-mpv-arguments=      | =("--force-window=yes")=         | extra arguments for mpv                  |
 
 * Running the tests
 
@@ -190,6 +239,7 @@ make check-ci   # compile, lint, checkdoc, tests and manual on Emacs 31
 
 No test uses the network: the YouTube tests run a script in place of
 yt-dlp, and the transcription tests a script in place of CrispASR.  The
-tests of local videos and of transcription make a small video with
-ffmpeg, and are skipped when ffmpeg, ffprobe or shasum is not
-installed.
+tests of local videos, transcription and playing make a small video
+with ffmpeg, and are skipped when ffmpeg, ffprobe or shasum is not
+installed.  The playing tests run mpv without a window or sound, and
+are skipped when mpv is not installed.

@@ -1,0 +1,248 @@
+;;; misete-gt-reader.el --- Read a transcript and play its sentences  -*- lexical-binding: t; -*-
+
+;; Copyright (C) 2026 Daniel M. German
+
+;; Author: Daniel M. German <dmg@uvic.ca>
+;; URL: https://github.com/dmgerman/misete-gt
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
+;; This file is not part of GNU Emacs.
+
+;;; Commentary:
+
+;; `misete-gt-open' shows the transcript of a video in the library in
+;; a read-only buffer: one sentence per line, with an empty line between
+;; sentences, as subtitles are laid out.  Every character has its start
+;; and end time (text properties `misete-gt-start' and `misete-gt-end',
+;; in milliseconds), every character of a sentence its number
+;; (`misete-gt-sentence'), and every character of a phrase its number
+;; (`misete-gt-phrase').  The text is not changed after it is inserted,
+;; so the times stay on the right characters.
+;;
+;; Playing a sentence or a phrase starts an mpv for the buffer, if it
+;; has none, and plays the range from its first character's start to
+;; its last character's end, highlighted while it plays.
+
+;;; Code:
+
+(require 'misete-gt-library)
+(require 'misete-gt-transcribe)
+(require 'misete-gt-transcript)
+(require 'misete-gt-mpv)
+
+(defcustom misete-gt-play-padding 50
+  "Milliseconds of sound played before and after a sentence or phrase."
+  :type 'natnum
+  :group 'misete-gt)
+
+(defface misete-gt-playing
+  '((t :inherit highlight))
+  "Face of the sentence or phrase being played."
+  :group 'misete-gt)
+
+(defvar-local misete-gt-reader-id nil
+  "Id of the video whose transcript the buffer shows.")
+
+(defvar-local misete-gt-reader--player nil
+  "The mpv player of the buffer, or nil before anything is played.")
+
+(defvar-local misete-gt-reader--playing nil
+  "Overlay on the range being played, or nil.")
+
+(defvar-local misete-gt-reader--last-range nil
+  "The last range played, (BEG . END) buffer positions, for replaying.")
+
+(defvar-keymap misete-gt-reader-mode-map
+  :doc "Keymap of `misete-gt-reader-mode'."
+  :parent special-mode-map
+  "n" #'misete-gt-next-sentence
+  "p" #'misete-gt-previous-sentence
+  "f" #'misete-gt-next-phrase
+  "b" #'misete-gt-previous-phrase
+  "SPC" #'misete-gt-play-sentence
+  "RET" #'misete-gt-play-phrase
+  "r" #'misete-gt-replay
+  "s" #'misete-gt-stop)
+
+(define-derived-mode misete-gt-reader-mode special-mode "Misete"
+  "Mode of a buffer showing the transcript of a video.
+\\{misete-gt-reader-mode-map}"
+  (setq-local truncate-lines nil)
+  (visual-line-mode 1)
+  (add-hook 'kill-buffer-hook #'misete-gt-reader--quit-player nil t))
+
+;;;; Inserting a transcript
+
+(defun misete-gt-reader-insert (transcript)
+  "Insert TRANSCRIPT at point, one sentence per line, sentences apart.
+Each character gets its times, its sentence number and its phrase
+number as text properties."
+  (let ((text (misete-gt-transcript-text transcript))
+        (starts (misete-gt-transcript-start transcript))
+        (ends (misete-gt-transcript-end transcript)))
+    (seq-do-indexed
+     (lambda (sentence n)
+       (unless (zerop n) (insert "\n\n"))
+       (let ((offset (- (point) (car sentence))))
+         (insert (substring text (car sentence) (cdr sentence)))
+         (seq-do (lambda (i)
+                   (add-text-properties (+ offset i) (+ offset i 1)
+                                        (list 'misete-gt-start (aref starts i)
+                                              'misete-gt-end (aref ends i))))
+                 (number-sequence (car sentence) (1- (cdr sentence))))
+         (put-text-property (+ offset (car sentence)) (+ offset (cdr sentence))
+                            'misete-gt-sentence n)
+         (seq-do (lambda (phrase)
+                   (put-text-property (+ offset (car phrase)) (+ offset (cdr phrase))
+                                      'misete-gt-phrase (cons n (car phrase))))
+                 (misete-gt-transcript-phrases transcript sentence))))
+     (misete-gt-transcript-sentences transcript))
+    (insert "\n")))
+
+;;;###autoload
+(defun misete-gt-open (id)
+  "Show the transcript of the video ID of the library."
+  (interactive (list (misete-gt-read-library-id "Open: ")))
+  (unless (misete-gt-transcribed-p id)
+    (user-error "%s has no transcript: transcribe it first (M-x misete-gt-transcribe)" id))
+  (let ((buffer (get-buffer-create
+                 (format "*misete-gt: %s*"
+                         (or (alist-get 'title (misete-gt-read-source id)) id)))))
+    (with-current-buffer buffer
+      (unless (equal misete-gt-reader-id id)
+        (let ((inhibit-read-only t))
+          (erase-buffer)
+          (misete-gt-reader-mode)
+          (setq misete-gt-reader-id id)
+          (misete-gt-reader-insert (misete-gt-transcript-read (misete-gt-transcript-file id)))
+          (goto-char (point-min))
+          (set-buffer-modified-p nil))))
+    (pop-to-buffer-same-window buffer)
+    buffer))
+
+;;;; Ranges
+
+(defun misete-gt-reader-range (property &optional pos)
+  "Return the range (BEG . END) of the PROPERTY value at POS, or nil.
+PROPERTY is `misete-gt-sentence' or `misete-gt-phrase'; POS defaults to
+point.  On an empty line, the range is that of the next sentence."
+  (let* ((pos (or pos (point)))
+         (pos (if (get-text-property pos property) pos
+                (next-single-property-change pos property nil (point-max))))
+         (value (and (< pos (point-max)) (get-text-property pos property))))
+    (when value
+      (cons (if (and (> pos (point-min)) (equal (get-text-property (1- pos) property) value))
+                (previous-single-property-change pos property nil (point-min))
+              pos)
+            (next-single-property-change pos property nil (point-max))))))
+
+(defun misete-gt-reader-range-time (range)
+  "Return (START . END), in milliseconds, of RANGE of buffer positions."
+  (cons (get-text-property (car range) 'misete-gt-start)
+        (get-text-property (1- (cdr range)) 'misete-gt-end)))
+
+(defun misete-gt-reader--move (property direction)
+  "Move point to the start of the next PROPERTY range in DIRECTION (1 or -1)."
+  (let* ((here (misete-gt-reader-range property))
+         (target (if (> direction 0)
+                     (and here (misete-gt-reader-range
+                                property (next-single-property-change
+                                          (car here) property nil (point-max))))
+                   (let ((before (and here (> (car here) (point-min))
+                                      (previous-single-property-change
+                                       (car here) property nil (point-min)))))
+                     (and before
+                          (misete-gt-reader-range
+                           property (if (get-text-property before property) before
+                                      (max (point-min)
+                                           (1- (previous-single-property-change
+                                                before property nil (point-min)))))))))))
+    (if (and target (not (equal target here)))
+        (goto-char (car target))
+      (message "No %s %s" (if (> direction 0) "next" "previous")
+               (if (eq property 'misete-gt-sentence) "sentence" "phrase")))))
+
+(defun misete-gt-next-sentence ()
+  "Move to the start of the next sentence."
+  (interactive)
+  (misete-gt-reader--move 'misete-gt-sentence 1))
+
+(defun misete-gt-previous-sentence ()
+  "Move to the start of the previous sentence."
+  (interactive)
+  (misete-gt-reader--move 'misete-gt-sentence -1))
+
+(defun misete-gt-next-phrase ()
+  "Move to the start of the next phrase."
+  (interactive)
+  (misete-gt-reader--move 'misete-gt-phrase 1))
+
+(defun misete-gt-previous-phrase ()
+  "Move to the start of the previous phrase."
+  (interactive)
+  (misete-gt-reader--move 'misete-gt-phrase -1))
+
+;;;; Playing
+
+(defun misete-gt-reader--player ()
+  "Return the buffer's player, starting mpv on the video if needed."
+  (unless (misete-gt-mpv-live-p misete-gt-reader--player)
+    (misete-gt-reader--quit-player)
+    (setq misete-gt-reader--player
+          (misete-gt-mpv-start
+           (expand-file-name (alist-get 'video (misete-gt-read-source misete-gt-reader-id))
+                             (misete-gt-video-directory misete-gt-reader-id)))))
+  misete-gt-reader--player)
+
+(defun misete-gt-reader--quit-player ()
+  "Stop the buffer's mpv, if any."
+  (misete-gt-mpv-quit misete-gt-reader--player)
+  (setq misete-gt-reader--player nil))
+
+(defun misete-gt-reader-play-range (range)
+  "Play RANGE, (BEG . END) buffer positions, and highlight it while it plays."
+  (let* ((time (misete-gt-reader-range-time range))
+         (buffer (current-buffer))
+         (player (misete-gt-reader--player)))
+    (misete-gt-mpv-stop player)
+    (setq misete-gt-reader--last-range range
+          misete-gt-reader--playing (make-overlay (car range) (cdr range)))
+    (overlay-put misete-gt-reader--playing 'face 'misete-gt-playing)
+    (let ((overlay misete-gt-reader--playing))
+      (misete-gt-mpv-play player
+                          (/ (max 0 (- (car time) misete-gt-play-padding)) 1000.0)
+                          (/ (+ (cdr time) misete-gt-play-padding) 1000.0)
+                          (lambda ()
+                            (delete-overlay overlay)
+                            (when (buffer-live-p buffer)
+                              (with-current-buffer buffer
+                                (when (eq misete-gt-reader--playing overlay)
+                                  (setq misete-gt-reader--playing nil)))))))))
+
+(defun misete-gt-play-sentence ()
+  "Play the sentence at point."
+  (interactive)
+  (misete-gt-reader-play-range (or (misete-gt-reader-range 'misete-gt-sentence)
+                                   (user-error "No sentence here"))))
+
+(defun misete-gt-play-phrase ()
+  "Play the phrase at point."
+  (interactive)
+  (misete-gt-reader-play-range (or (misete-gt-reader-range 'misete-gt-phrase)
+                                   (user-error "No phrase here"))))
+
+(defun misete-gt-replay ()
+  "Play again the last sentence or phrase played."
+  (interactive)
+  (misete-gt-reader-play-range (or misete-gt-reader--last-range
+                                   (user-error "Nothing played yet"))))
+
+(defun misete-gt-stop ()
+  "Stop playing."
+  (interactive)
+  (when misete-gt-reader--player
+    (misete-gt-mpv-stop misete-gt-reader--player)))
+
+(provide 'misete-gt-reader)
+
+;;; misete-gt-reader.el ends here

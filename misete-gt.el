@@ -36,6 +36,7 @@
 (require 'misete-gt-library)
 (require 'misete-gt-process)
 (require 'misete-gt-transcribe)
+(require 'misete-gt-reader)
 
 (defcustom misete-gt-hash-command '("shasum" "-a" "256")
   "Command printing the SHA-256 hash of the file given as its last argument.

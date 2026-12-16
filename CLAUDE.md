@@ -10,7 +10,7 @@ The first language is Japanese.
 Design: `~/.emacs.d/ai/2026-12-16-misete-design.org`; measurements
 behind it: `~/.emacs.d/ai/2026-12-16-misete-prototype.org`.  Work is
 tracked in the superproject's beads, epic `emacs-nek` (stage 0 =
-`emacs-nek.8`, transcription = `emacs-nek.7`).
+`emacs-nek.8`, transcription = `emacs-nek.7`, stage 1 = `emacs-nek.4`).
 
 ## CRITICAL: Git Commit Policy
 
@@ -25,6 +25,9 @@ trailers.  Approval to commit is not approval to push.
 ```
 misete-gt/
 ├── misete-gt.el           # Entry point: commands (add-youtube, add-file)
+├── misete-gt-reader.el    # Transcript buffer: sentences, phrases, play (misete-gt-open)
+├── misete-gt-mpv.el       # mpv over its IPC socket: play a range, stop
+├── misete-gt-transcript.el # CrispASR JSON -> text + time per character; sentences, phrases
 ├── misete-gt-transcribe.el # ffmpeg audio + CrispASR transcript (misete-gt-transcribe)
 ├── misete-gt-process.el   # Run external programs in the background, log; program options
 ├── misete-gt-library.el   # Ids, directories, source record, subtitle rules (no processes)
@@ -33,12 +36,13 @@ misete-gt/
 └── test/
     ├── misete-gt-test-helpers.el  # Temporary library, waiting, tiny videos
     ├── misete-gt-*-test.el        # One file per source file
-    └── fixtures/                  # fake-yt-dlp, fake-crispasr, ffprobe output
+    └── fixtures/                  # fake-yt-dlp, fake-crispasr, ffprobe output,
+                                   # plain-40s.json (real CrispASR output, 40 s)
 ```
 
 Each file requires only the files above it in the list below:
 `misete-gt-library` ← `misete-gt-process` ← `misete-gt-transcribe` ←
-`misete-gt`.
+`misete-gt-transcript` ← `misete-gt-mpv` ← `misete-gt-reader` ← `misete-gt`.
 
 ## Conventions
 
@@ -50,6 +54,11 @@ Each file requires only the files above it in the list below:
 - Everything slow runs through `misete-gt-process-run` (background,
   callback with status, stdout, stderr).  Multi-step commands pass a
   plist from step to step, adding keys with `append` (no mutation).
+- Mutation is allowed only for the mpv player's state and the reader's
+  buffer-local variables (user, 2026-12-16); transcript processing,
+  sentences and phrases stay free of it.
+- The reader buffer's text never changes after insertion: the times
+  are text properties on the characters.
 - Read and write JSON as UTF-8 (`misete-gt-read-json-file`,
   `misete-gt-write-source`).
 - Never use YouTube's automatic captions.

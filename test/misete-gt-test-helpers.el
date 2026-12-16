@@ -75,15 +75,19 @@ for one of them to be called and return (done . RECORD) or
     (unless (executable-find program)
       (ert-skip (format "%s is not installed" program)))))
 
+(defvar misete-gt-test-video-seconds 1
+  "Length of the videos made by `misete-gt-test-make-video'.")
+
 (defun misete-gt-test-make-video (file &rest streams)
-  "Make a 1-second video FILE with ffmpeg.
+  "Make a video FILE of `misete-gt-test-video-seconds' with ffmpeg.
 STREAMS are subtitle files added as subtitle streams, each a cons
 \(SRT-FILE . LANGUAGE), LANGUAGE nil for none."
   (apply #'call-process "ffmpeg" nil nil nil
          (append
           (list "-nostdin" "-v" "error" "-y"
-                "-f" "lavfi" "-i" "color=c=black:s=64x48:d=1"
-                "-f" "lavfi" "-i" "sine=f=440:d=1")
+                "-f" "lavfi" "-i" (format "color=c=black:s=64x48:d=%s"
+                                          misete-gt-test-video-seconds)
+                "-f" "lavfi" "-i" (format "sine=f=440:d=%s" misete-gt-test-video-seconds))
           (mapcan (lambda (s) (list "-i" (car s))) streams)
           (list "-map" "0" "-map" "1")
           (seq-mapcat (lambda (i) (list "-map" (number-to-string (+ 2 i))))
