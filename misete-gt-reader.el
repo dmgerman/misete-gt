@@ -151,7 +151,7 @@ Used to find the sentence being played from the playback position.")
   "f" #'misete-gt-next-phrase
   "b" #'misete-gt-previous-phrase
   "SPC" #'misete-gt-play-toggle
-  "S-SPC" #'misete-gt-play-sentence
+  "S-SPC" #'misete-gt-play-from-point
   "S-<return>" #'misete-gt-play-sentence
   "." #'misete-gt-play-phrase
   "w" #'misete-gt-play-word
@@ -491,6 +491,23 @@ paused when point is still in the sentence being followed."
            player (/ (car (misete-gt-reader-play-time
                            (misete-gt-reader-range-time sentence)))
                      1000.0)))))))
+
+(defun misete-gt-reader-time-at-point ()
+  "Return the time, in milliseconds, where playing from point starts.
+It is the start of the word at point, or of the character at point if
+it has no word; on an empty line, the start of the next sentence."
+  (let* ((word (misete-gt-reader-word-range))
+         (pos (cond (word (car word))
+                    ((get-text-property (point) 'misete-gt-start) (point))
+                    (t (car (misete-gt-reader-range 'misete-gt-sentence))))))
+    (and pos (get-text-property pos 'misete-gt-start))))
+
+(defun misete-gt-play-from-point ()
+  "Play the video on, without stopping, from the word at point."
+  (interactive)
+  (let ((ms (or (misete-gt-reader-time-at-point) (user-error "Nothing to play here"))))
+    (misete-gt-mpv-play-from (misete-gt-reader--player)
+                             (/ (max 0 (- ms misete-gt-play-padding-before)) 1000.0))))
 
 (defun misete-gt-play-sentence ()
   "Play the sentence at point."

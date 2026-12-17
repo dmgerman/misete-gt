@@ -209,7 +209,7 @@ longer.  A short sentence is one phrase.
 | =b=   | =misete-gt-previous-phrase=   | move to the start of the previous one    |
 | =SPC= | =misete-gt-play-toggle=       | play on from the sentence at point, or pause |
 | =S-RET= | =misete-gt-play-sentence=   | play the sentence at point and stop      |
-| =S-SPC= | =misete-gt-play-sentence=   | the same                                 |
+| =S-SPC= | =misete-gt-play-from-point= | play on from the word at point           |
 | =.=   | =misete-gt-play-phrase=       | play the phrase at point                 |
 | =w=   | =misete-gt-play-word=         | play the word at point                   |
 | =r=   | =misete-gt-replay=            | play the last sentence, phrase or word again |
@@ -239,6 +239,8 @@ To play the sound only, without the video window, set
 sentence at point; pressed again, it pauses.  If point is still in the
 sentence being played when it is pressed, playing resumes where it
 paused; if point has moved to another sentence, playing starts there.
+=S-SPC= plays on from the word at point instead, to start in the middle
+of a sentence.
 
 While the video plays, whether =SPC= started it or the controls of the
 mpv window, the sentence being played is highlighted (face

@@ -266,7 +266,7 @@ Key          Command                           Effect
 ‘b’          ‘misete-gt-previous-phrase’       move to the start of the previous one
 ‘SPC’        ‘misete-gt-play-toggle’           play on from the sentence at point, or pause
 ‘S-RET’      ‘misete-gt-play-sentence’         play the sentence at point and stop
-‘S-SPC’      ‘misete-gt-play-sentence’         the same
+‘S-SPC’      ‘misete-gt-play-from-point’       play on from the word at point
 ‘.’          ‘misete-gt-play-phrase’           play the phrase at point
 ‘w’          ‘misete-gt-play-word’             play the word at point
 ‘r’          ‘misete-gt-replay’                play the last sentence, phrase or word again
@@ -304,6 +304,8 @@ Following the video
 sentence at point; pressed again, it pauses.  If point is still in the
 sentence being played when it is pressed, playing resumes where it
 paused; if point has moved to another sentence, playing starts there.
+‘S-SPC’ plays on from the word at point instead, to start in the middle
+of a sentence.
 
    While the video plays, whether ‘SPC’ started it or the controls of
 the mpv window, the sentence being played is highlighted (face
@@ -439,11 +441,11 @@ Node: Adding a local video5788
 Node: Transcribing a video6992
 Node: Restoring the punctuation8493
 Node: Reading a transcript and playing it9904
-Node: Following the video13426
-Node: Words14429
-Node: Progress and errors16225
-Node: Configuration17149
-Node: Running the tests19837
+Node: Following the video13448
+Node: Words14542
+Node: Progress and errors16338
+Node: Configuration17262
+Node: Running the tests19950
 
 End Tag Table
 

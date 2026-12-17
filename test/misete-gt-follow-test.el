@@ -83,9 +83,41 @@ If VIDEO is non-nil, the library video is a real 2-second video."
                      "うえ。")))))
 
 (ert-deftest misete-gt-test-play-keys ()
-  "SPC toggles playing; S-SPC plays the sentence at point."
+  "SPC toggles playing; S-SPC plays on from point; S-RET plays the sentence."
   (should (eq (keymap-lookup misete-gt-reader-mode-map "SPC") #'misete-gt-play-toggle))
-  (should (eq (keymap-lookup misete-gt-reader-mode-map "S-SPC") #'misete-gt-play-sentence)))
+  (should (eq (keymap-lookup misete-gt-reader-mode-map "S-SPC") #'misete-gt-play-from-point))
+  (should (eq (keymap-lookup misete-gt-reader-mode-map "S-<return>") #'misete-gt-play-sentence)))
+
+(ert-deftest misete-gt-test-time-at-point ()
+  "Playing from point starts at the word, the character, or the next sentence."
+  (misete-gt-test-with-two-sentences nil
+    ;; Without yomikun-gt, Emacs takes あい as one word: 0.1 s.
+    (goto-char (1+ (point-min)))
+    (should (equal (misete-gt-reader-time-at-point) 100))
+    ;; As yomikun-gt's word い (2-3) alone, it starts at 0.2 s.
+    (misete-gt-test--fake-words '(2 . 3))
+    (should (equal (misete-gt-reader-time-at-point) 200))
+    ;; On 。, which is in no word, the word just before it: 0.1 s.
+    (goto-char (+ (point-min) 2))
+    (should (equal (misete-gt-reader-time-at-point) 100))
+    ;; On the empty line, the next sentence: 0.9 s.
+    (goto-char (point-min)) (end-of-line) (forward-char 1)
+    (should (equal (misete-gt-reader-time-at-point) 900))))
+
+(ert-deftest misete-gt-test-play-from-point ()
+  "S-SPC plays on from the word at point, past the end of its sentence."
+  (misete-gt-test-skip-unless-programs "mpv" "ffmpeg")
+  (misete-gt-test-with-two-sentences t
+    (goto-char (1+ (point-min)))
+    (misete-gt-play-from-point)
+    (let ((player misete-gt-reader--player))
+      ;; Starts near 0.2 s (0.15 with the padding) and runs on into the
+      ;; second sentence.
+      (should (misete-gt-test-wait (lambda () (let ((p (misete-gt-mpv-position player)))
+                                                (and p (> p 1.0))))
+                                   5))
+      (should-not (misete-gt-mpv-paused-p player))
+      (misete-gt-play-toggle))))
 
 (ert-deftest misete-gt-test-play-toggle ()
   "SPC plays on and the highlight follows; SPC pauses; SPC elsewhere restarts there."
