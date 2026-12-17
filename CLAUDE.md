@@ -30,6 +30,7 @@ misete-gt/
 ├── misete-gt-annotate.el  # Annotations in the sidecar ID.annotations.org; shown as overlays
 ├── misete-gt-mpv.el       # mpv over its IPC socket: play a range, stop
 ├── misete-gt-punctuate.el # Restore punctuation with gpt-4.1 via gptel (misete-gt-punctuate)
+├── misete-gt-subtitles.el # SRT/WebVTT/TTML cues -> a transcript timed by cue (no word times)
 ├── misete-gt-transcript.el # CrispASR JSON -> text + time per character; sentences, phrases
 ├── misete-gt-transcribe.el # ffmpeg audio + CrispASR transcript (misete-gt-transcribe)
 ├── misete-gt-process.el   # Run external programs in the background, log; program options
@@ -40,13 +41,14 @@ misete-gt/
     ├── misete-gt-test-helpers.el  # Temporary library, waiting, tiny videos
     ├── misete-gt-*-test.el        # One file per source file
     └── fixtures/                  # fake-yt-dlp, fake-crispasr, ffprobe output,
-                                   # plain-40s.json (real CrispASR output, 40 s)
+                                   # plain-40s.json (real CrispASR output, 40 s),
+                                   # subtitles.{srt,vtt,ttml} (invented text)
 ```
 
 Each file requires only the files above it in the list below:
 `misete-gt-library` ← `misete-gt-process` ← `misete-gt-transcribe` ←
-`misete-gt-transcript` ← `misete-gt-punctuate` ← `misete-gt-mpv` ←
-`misete-gt-annotate` ← `misete-gt-reader` ← `misete-gt`
+`misete-gt-transcript` ← `misete-gt-subtitles` ← `misete-gt-punctuate` ←
+`misete-gt-mpv` ← `misete-gt-annotate` ← `misete-gt-reader` ← `misete-gt`
 (`misete-gt-annotate` declares the reader functions it calls).  gptel is optional: only
 `misete-gt-punctuate-with-gptel` needs it.
 
@@ -68,6 +70,10 @@ Each file requires only the files above it in the list below:
 - Read and write JSON as UTF-8 (`misete-gt-read-json-file`,
   `misete-gt-write-source`).
 - Never use YouTube's automatic captions.
+- A transcript made from subtitles is timed by cue
+  (`misete-gt-transcript-cue-timed`): each cue is a sentence and a
+  phrase, words have no times, so word play and word following are
+  off.  Furigana (TTML ruby text) never enters the text.
 - Restored punctuation may only add or remove characters matching
   `misete-gt-transcript-untimed-regexp`; anything else is rejected,
   so the per-character times stay valid.

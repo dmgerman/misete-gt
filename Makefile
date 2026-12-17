@@ -9,7 +9,8 @@ PACKAGE = misete-gt
 
 # In byte-compile order: each file requires only those before it.
 EL_FILES = misete-gt-library.el misete-gt-process.el misete-gt-transcribe.el \
-           misete-gt-transcript.el misete-gt-punctuate.el misete-gt-mpv.el \
+           misete-gt-transcript.el misete-gt-subtitles.el misete-gt-punctuate.el \
+           misete-gt-mpv.el \
            misete-gt-annotate.el misete-gt-reader.el misete-gt.el
 
 # No runtime dependencies: only built-in libraries.  `package-lint' is
@@ -23,6 +24,7 @@ TEST_FILES = test/misete-gt-test-helpers.el test/misete-gt-library-test.el \
              test/misete-gt-mpv-test.el \
              test/misete-gt-reader-test.el test/misete-gt-word-test.el \
              test/misete-gt-follow-test.el test/misete-gt-annotate-test.el \
+             test/misete-gt-subtitles-test.el \
              test/misete-gt-test.el
 
 # Emacs 31 only for now (user, 2026-12-16).

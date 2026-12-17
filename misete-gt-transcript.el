@@ -53,8 +53,12 @@ very long."
 (cl-defstruct (misete-gt-transcript (:constructor misete-gt-transcript--make))
   "A transcript: its TEXT and the START and END time of each character.
 START and END are vectors of milliseconds, one element per character
-of TEXT."
-  text start end)
+of TEXT.  UNITS, if non-nil, is the list of its sentences as (BEG .
+END), given by the source (the cues of a subtitle file) rather than
+found from punctuation.  CUE-TIMED is non-nil when the times are those
+of whole cues, not of single characters: phrases and words then have
+no times of their own."
+  text start end units cue-timed)
 
 (defun misete-gt-transcript--align (text runs)
   "Return the start and end vectors of TEXT, timed by RUNS.
@@ -175,6 +179,12 @@ list of (BEG . END)."
 The text is split after each match of `misete-gt-sentence-end-regexp';
 a sentence longer than `misete-gt-sentence-max' is split at its longest
 pause.  Whitespace around a sentence is left out."
+  (if (misete-gt-transcript-units transcript)
+      (misete-gt-transcript-units transcript)
+    (misete-gt-transcript--sentences-by-punctuation transcript)))
+
+(defun misete-gt-transcript--sentences-by-punctuation (transcript)
+  "Return the sentences of TRANSCRIPT found from its punctuation and pauses."
   (let* ((ends (misete-gt-transcript--sentence-ends (misete-gt-transcript-text transcript)))
          (ranges (seq-mapn #'cons (cons 0 (butlast ends)) ends)))
     (seq-keep (lambda (range) (misete-gt-transcript--trim transcript range))
@@ -197,8 +207,10 @@ A sentence ends after a match of `misete-gt-sentence-end-regexp'."
   "Return the phrases of SENTENCE, a (BEG . END) range of TRANSCRIPT.
 A sentence longer than `misete-gt-phrase-max' is split at its longest
 pauses; otherwise it is one phrase."
-  (misete-gt-transcript-split-long transcript (car sentence) (cdr sentence)
-                                   misete-gt-phrase-max))
+  (if (misete-gt-transcript-cue-timed transcript)
+      (list sentence)
+    (misete-gt-transcript-split-long transcript (car sentence) (cdr sentence)
+                                     misete-gt-phrase-max)))
 
 (defun misete-gt-transcript-range-time (transcript range)
   "Return (START . END), in milliseconds, of RANGE of TRANSCRIPT."

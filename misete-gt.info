@@ -32,6 +32,7 @@ played.  The word lookups of yomikun-gt come in the next stage.
 * Adding a local video::
 * Transcribing a video::
 * Restoring the punctuation::
+* Reading a video from its subtitles::
 * Reading a transcript and playing it::
 * Progress and errors::
 * Configuration::
@@ -206,7 +207,7 @@ video is transcribed exactly when the file exists.  Next to it,
 records the command, the settings and how long it took.
 
 
-File: misete-gt.info,  Node: Restoring the punctuation,  Next: Reading a transcript and playing it,  Prev: Transcribing a video,  Up: Top
+File: misete-gt.info,  Node: Restoring the punctuation,  Next: Reading a video from its subtitles,  Prev: Transcribing a video,  Up: Top
 
 Restoring the punctuation
 *************************
@@ -235,16 +236,60 @@ again.
 ends to Japanese; gpt-4o-mini removed some.
 
 
-File: misete-gt.info,  Node: Reading a transcript and playing it,  Next: Progress and errors,  Prev: Restoring the punctuation,  Up: Top
+File: misete-gt.info,  Node: Reading a video from its subtitles,  Next: Reading a transcript and playing it,  Prev: Restoring the punctuation,  Up: Top
+
+Reading a video from its subtitles
+**********************************
+
+A video with subtitles in a language of ‘misete-gt-subtitle-languages’
+(or with no language) can be read without transcribing it:
+‘misete-gt-open’ reads its subtitle file when the video has no
+transcript.  SubRip (‘.srt’), WebVTT (‘.vtt’) and TTML (‘.ttml’, ‘.xml’,
+‘.dfxp’, the format Netflix uses) are read.  A video that has both reads
+its transcript, which has a time for every character; setting
+‘misete-gt-prefer-subtitles’ to ‘t’ reads the subtitles instead.
+
+   A subtitle file gives a start, an end and a text for each cue, and no
+time inside a cue.  So a transcript read from subtitles has one cue per
+line: the lines of a cue are joined with a space, and every character of
+the cue has the cue's start and end.  Such a transcript is played and
+followed by cue:
+
+   • ‘S-RET’ and ‘.’ play the whole cue at point; a cue is not divided
+     into phrases.
+   • ‘S-SPC’ plays on from the start of the cue at point.
+   • ‘w’ does not play a word; it shows a message instead, because no
+     word has its own time.  For the same reason no word is highlighted
+     during playing, whatever ‘W’ is set to.
+   • During playing, the cue being heard is highlighted, and point moves
+     to its start (when ‘F’ is on).
+
+   The words of the cues are still split by yomikun-gt, so ‘d’, ‘t’ and
+yomikun-gt's keys work as in a transcript.
+
+   Furigana in TTML subtitles (the reading written in small kana above a
+word) is left out of the text, which keeps the word only: Emacs cannot
+show text above other text, and the reading written after the word would
+be read as part of the sentence.  WebVTT tags (such as ‘<v Name>’) are
+removed too.
+
+   Closed captions have cues that describe sounds, such as （犬の鳴き声
+） or ♪～.  Setting ‘misete-gt-subtitles-hide-descriptions’ to ‘t’
+leaves out the cues that contain only such a description in brackets, or
+only ♪ and ～.
+
+
+File: misete-gt.info,  Node: Reading a transcript and playing it,  Next: Progress and errors,  Prev: Reading a video from its subtitles,  Up: Top
 
 Reading a transcript and playing it
 ***********************************
 
-‘M-x misete-gt-open’ asks for a transcribed video and shows its
-transcript, with its punctuation restored if ‘misete-gt-punctuate’ has
-been run on it, in a buffer: one sentence per line, with an empty line
-between sentences, as subtitles are laid out.  The buffer is read-only,
-because the times are attached to the characters.
+‘M-x misete-gt-open’ asks for a transcribed video (or one with
+subtitles, see above) and shows its transcript, with its punctuation
+restored if ‘misete-gt-punctuate’ has been run on it, in a buffer: one
+sentence per line, with an empty line between sentences, as subtitles
+are laid out.  The buffer is read-only, because the times are attached
+to the characters.
 
    A sentence ends after 。, ?, !, ？ or ！ (with a closing bracket
 after it, such as 」).  A period does not end a sentence, because in
@@ -430,29 +475,31 @@ File: misete-gt.info,  Node: Configuration,  Next: Running the tests,  Prev: Pro
 Configuration
 *************
 
-Variable                             Default                            Meaning
------------------------------------------------------------------------------------------------------------------------
-‘misete-gt-media-directory’          ‘~/.local/share/misete-gt/media’   the media library
-‘misete-gt-subtitle-languages’       ‘("ja" "jpn")’                     languages of the subtitles kept
-‘misete-gt-youtube-format’           720p H.264 and AAC                 yt-dlp format of downloaded videos
-‘misete-gt-hash-length’              ‘6’                                digits of the hash in a local video's id
-‘misete-gt-yt-dlp-program’           ‘"yt-dlp"’                         the yt-dlp program
-‘misete-gt-ffmpeg-program’           ‘"ffmpeg"’                         the ffmpeg program
-‘misete-gt-ffprobe-program’          ‘"ffprobe"’                        the ffprobe program
-‘misete-gt-hash-command’             ‘("shasum" "-a" "256")’            command printing a file's SHA-256 hash
-‘misete-gt-crispasr-program’         ‘"crispasr"’                       the CrispASR program
-‘misete-gt-crispasr-model’           not set                            the Cohere Transcribe 2 model file
-‘misete-gt-crispasr-chunk-seconds’   ‘15’                               longest audio Cohere transcribes at once
-‘misete-gt-transcript-mode’          ‘"verbatim"’                       keep fillers (‘"clean"’ removes them)
-‘misete-gt-punctuation-backend’      ‘"ChatGPT"’                        gptel backend that restores punctuation
-‘misete-gt-punctuation-model’        ‘gpt-4.1’                          gptel model that restores punctuation
-‘misete-gt-sentence-max’             ‘250’                              longest sentence before a pause splits it
-‘misete-gt-phrase-max’               ‘80’                               longest phrase before a pause splits it
-‘misete-gt-play-padding-before’      ‘50’                               milliseconds played before a range
-‘misete-gt-play-padding-after’       ‘-30’                              milliseconds played after a range
-‘misete-gt-use-yomikun’              ‘t’                                split transcripts into words with yomikun-gt
-‘misete-gt-mpv-program’              ‘"mpv"’                            the mpv program
-‘misete-gt-mpv-arguments’            ‘("--force-window=yes")’           extra arguments for mpv
+Variable                                  Default                            Meaning
+----------------------------------------------------------------------------------------------------------------------------
+‘misete-gt-media-directory’               ‘~/.local/share/misete-gt/media’   the media library
+‘misete-gt-subtitle-languages’            ‘("ja" "jpn")’                     languages of the subtitles kept
+‘misete-gt-youtube-format’                720p H.264 and AAC                 yt-dlp format of downloaded videos
+‘misete-gt-hash-length’                   ‘6’                                digits of the hash in a local video's id
+‘misete-gt-yt-dlp-program’                ‘"yt-dlp"’                         the yt-dlp program
+‘misete-gt-ffmpeg-program’                ‘"ffmpeg"’                         the ffmpeg program
+‘misete-gt-ffprobe-program’               ‘"ffprobe"’                        the ffprobe program
+‘misete-gt-hash-command’                  ‘("shasum" "-a" "256")’            command printing a file's SHA-256 hash
+‘misete-gt-crispasr-program’              ‘"crispasr"’                       the CrispASR program
+‘misete-gt-crispasr-model’                not set                            the Cohere Transcribe 2 model file
+‘misete-gt-crispasr-chunk-seconds’        ‘15’                               longest audio Cohere transcribes at once
+‘misete-gt-transcript-mode’               ‘"verbatim"’                       keep fillers (‘"clean"’ removes them)
+‘misete-gt-punctuation-backend’           ‘"ChatGPT"’                        gptel backend that restores punctuation
+‘misete-gt-punctuation-model’             ‘gpt-4.1’                          gptel model that restores punctuation
+‘misete-gt-sentence-max’                  ‘250’                              longest sentence before a pause splits it
+‘misete-gt-phrase-max’                    ‘80’                               longest phrase before a pause splits it
+‘misete-gt-play-padding-before’           ‘50’                               milliseconds played before a range
+‘misete-gt-play-padding-after’            ‘-30’                              milliseconds played after a range
+‘misete-gt-prefer-subtitles’              ‘nil’                              read subtitles even when transcribed
+‘misete-gt-subtitles-hide-descriptions’   ‘nil’                              leave out cues describing sounds
+‘misete-gt-use-yomikun’                   ‘t’                                split transcripts into words with yomikun-gt
+‘misete-gt-mpv-program’                   ‘"mpv"’                            the mpv program
+‘misete-gt-mpv-arguments’                 ‘("--force-window=yes")’           extra arguments for mpv
 
 
 File: misete-gt.info,  Node: Running the tests,  Prev: Configuration,  Up: Top
@@ -484,20 +531,21 @@ these environment variables are set, and is skipped otherwise:
 
 Tag Table:
 Node: Top192
-Node: Requirements1315
-Node: Installation3006
-Node: The media library3664
-Node: Adding a video from YouTube4894
-Node: Adding a local video5804
-Node: Transcribing a video7008
-Node: Restoring the punctuation8509
-Node: Reading a transcript and playing it9920
-Node: Following the video13980
-Node: Annotations15486
-Node: Words17305
-Node: Progress and errors19093
-Node: Configuration20017
-Node: Running the tests22705
+Node: Requirements1354
+Node: Installation3045
+Node: The media library3703
+Node: Adding a video from YouTube4933
+Node: Adding a local video5843
+Node: Transcribing a video7047
+Node: Restoring the punctuation8548
+Node: Reading a video from its subtitles9958
+Node: Reading a transcript and playing it12149
+Node: Following the video16253
+Node: Annotations17759
+Node: Words19578
+Node: Progress and errors21366
+Node: Configuration22290
+Node: Running the tests25333
 
 End Tag Table
 

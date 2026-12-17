@@ -180,10 +180,50 @@ again.
 CrispASR's own punctuation models were tried and do not add sentence
 ends to Japanese; gpt-4o-mini removed some.
 
+* Reading a video from its subtitles
+
+A video with subtitles in a language of =misete-gt-subtitle-languages=
+(or with no language) can be read without transcribing it:
+=misete-gt-open= reads its subtitle file when the video has no
+transcript.  SubRip (=.srt=), WebVTT (=.vtt=) and TTML (=.ttml=,
+=.xml=, =.dfxp=, the format Netflix uses) are read.  A video that has
+both reads its transcript, which has a time for every character;
+setting =misete-gt-prefer-subtitles= to =t= reads the subtitles
+instead.
+
+A subtitle file gives a start, an end and a text for each cue, and no
+time inside a cue.  So a transcript read from subtitles has one cue
+per line: the lines of a cue are joined with a space, and every
+character of the cue has the cue's start and end.  Such a transcript
+is played and followed by cue:
+
+- =S-RET= and =.= play the whole cue at point; a cue is not divided
+  into phrases.
+- =S-SPC= plays on from the start of the cue at point.
+- =w= does not play a word; it shows a message instead, because no word
+  has its own time.  For the same reason no word is highlighted during
+  playing, whatever =W= is set to.
+- During playing, the cue being heard is highlighted, and point moves
+  to its start (when =F= is on).
+
+The words of the cues are still split by yomikun-gt, so =d=, =t= and
+yomikun-gt's keys work as in a transcript.
+
+Furigana in TTML subtitles (the reading written in small kana above a
+word) is left out of the text, which keeps the word only: Emacs cannot
+show text above other text, and the reading written after the word
+would be read as part of the sentence.  WebVTT tags (such as =<v
+Name>=) are removed too.
+
+Closed captions have cues that describe sounds, such as （犬の鳴き声）
+or ♪～.  Setting =misete-gt-subtitles-hide-descriptions= to =t= leaves
+out the cues that contain only such a description in brackets, or only
+♪ and ～.
+
 * Reading a transcript and playing it
 
-=M-x misete-gt-open= asks for a transcribed video and shows its
-transcript, with its punctuation restored if =misete-gt-punctuate= has
+=M-x misete-gt-open= asks for a transcribed video (or one with
+subtitles, see above) and shows its transcript, with its punctuation restored if =misete-gt-punctuate= has
 been run on it, in a buffer: one sentence per line, with an empty line
 between sentences, as subtitles are laid out.  The buffer is
 read-only, because the times are attached to the characters.
@@ -370,6 +410,8 @@ fails:
 | =misete-gt-phrase-max=         | =80=                             | longest phrase before a pause splits it  |
 | =misete-gt-play-padding-before= | =50=                            | milliseconds played before a range       |
 | =misete-gt-play-padding-after= | =-30=                            | milliseconds played after a range        |
+| =misete-gt-prefer-subtitles=   | =nil=                            | read subtitles even when transcribed     |
+| =misete-gt-subtitles-hide-descriptions= | =nil=                   | leave out cues describing sounds         |
 | =misete-gt-use-yomikun=        | =t=                              | split transcripts into words with yomikun-gt |
 | =misete-gt-mpv-program=        | ="mpv"=                          | the mpv program                          |
 | =misete-gt-mpv-arguments=      | =("--force-window=yes")=         | extra arguments for mpv                  |

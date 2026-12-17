@@ -40,6 +40,7 @@
 (require 'misete-gt-process)
 (require 'misete-gt-transcribe)
 (require 'misete-gt-transcript)
+(require 'misete-gt-subtitles)
 
 (declare-function gptel-request "ext:gptel")
 (declare-function gptel-get-backend "ext:gptel")
@@ -187,11 +188,21 @@ requests were sent.  ON-DONE and ON-ERROR are as in
       (message "misete-gt: %s is punctuated (%d of %d chunks)" id count (length chunks))
       (when on-done (funcall on-done (misete-gt-punctuation-file id))))))
 
+(defun misete-gt-video-has-transcript-p (id)
+  "Return non-nil if the video ID can be read: transcribed, or with subtitles."
+  (or (misete-gt-transcribed-p id) (misete-gt-video-subtitle-file id)))
+
 (defun misete-gt-video-transcript (id)
-  "Return the transcript of the video ID, punctuated if it has been."
-  (misete-gt-transcript-read
-   (misete-gt-transcript-file id)
-   (alist-get 'text (misete-gt-read-json-file (misete-gt-punctuation-file id)))))
+  "Return the transcript of the video ID.
+Its speech-recognition transcript, punctuated if it has been, or, if it
+has none or `misete-gt-prefer-subtitles' is non-nil, a transcript of
+its subtitles, timed by cue."
+  (let ((subtitles (misete-gt-video-subtitle-file id)))
+    (if (and subtitles (or misete-gt-prefer-subtitles (not (misete-gt-transcribed-p id))))
+        (misete-gt-subtitles-transcript (misete-gt-subtitles-read subtitles))
+      (misete-gt-transcript-read
+       (misete-gt-transcript-file id)
+       (alist-get 'text (misete-gt-read-json-file (misete-gt-punctuation-file id)))))))
 
 (provide 'misete-gt-punctuate)
 

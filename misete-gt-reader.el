@@ -144,6 +144,10 @@ buffer."
 (defvar-local misete-gt-reader--current-word nil
   "Overlay on the word being heard, or nil.")
 
+(defvar-local misete-gt-reader--cue-timed nil
+  "Non-nil when the buffer's transcript is timed by cue (subtitles).
+Words and phrases then have no times of their own.")
+
 (defvar-local misete-gt-reader--word-times nil
   "Vector of the words as (START-MS END-MS BEG . END), in order.
 Built from yomikun-gt's word ranges, after it processes the buffer.")
@@ -232,8 +236,8 @@ number as text properties.  Return the vector of the sentences as
   "Show the transcript of the video ID of the library.
 Its punctuated text is shown if it has one (see `misete-gt-punctuate')."
   (interactive (list (misete-gt-read-library-id "Open: ")))
-  (unless (misete-gt-transcribed-p id)
-    (user-error "%s has no transcript: transcribe it first (M-x misete-gt-transcribe)" id))
+  (unless (misete-gt-video-has-transcript-p id)
+    (user-error "%s has no transcript or subtitles: transcribe it first (M-x misete-gt-transcribe)" id))
   (let ((buffer (get-buffer-create
                  (format "*misete-gt: %s*"
                          (or (alist-get 'title (misete-gt-read-source id)) id)))))
@@ -250,10 +254,13 @@ Its punctuated text is shown if it has one (see `misete-gt-punctuate')."
             (misete-gt-reader-mode)
             (setq misete-gt-reader-id id
                   misete-gt-reader--sources sources)
-            (setq misete-gt-reader--sentence-times
-                  (misete-gt-reader-insert (misete-gt-video-transcript id)))
+            (let ((transcript (misete-gt-video-transcript id)))
+              (setq misete-gt-reader--cue-timed (misete-gt-transcript-cue-timed transcript)
+                    misete-gt-reader--sentence-times (misete-gt-reader-insert transcript)))
             (misete-gt-reader--yomikun)
-            (setq misete-gt-reader--word-times (misete-gt-reader--index-words))
+            ;; Subtitles have no word times: no word following.
+            (setq misete-gt-reader--word-times
+                  (if misete-gt-reader--cue-timed [] (misete-gt-reader--index-words)))
             (misete-gt-annotate-show)
             (goto-char (point-min))
             (set-buffer-modified-p nil)))))
@@ -261,11 +268,14 @@ Its punctuated text is shown if it has one (see `misete-gt-punctuate')."
     buffer))
 
 (defun misete-gt-reader--source-times (id)
-  "Return the modification times of the transcript files of the video ID."
+  "Return the modification times of the transcript files of the video ID.
+Its transcript, its punctuated text and its subtitle file, nil for any
+it does not have."
   (mapcar (lambda (file)
-            (and (file-exists-p file)
+            (and file (file-exists-p file)
                  (file-attribute-modification-time (file-attributes file))))
-          (list (misete-gt-transcript-file id) (misete-gt-punctuation-file id))))
+          (list (misete-gt-transcript-file id) (misete-gt-punctuation-file id)
+                (misete-gt-video-subtitle-file id))))
 
 (defun misete-gt-reader--yomikun ()
   "Turn on `yomikun-gt-minor-mode', if it is used and installed.
@@ -595,6 +605,8 @@ it has no word; on an empty line, the start of the next sentence."
 (defun misete-gt-play-word ()
   "Play the word at point."
   (interactive)
+  (when misete-gt-reader--cue-timed
+    (user-error "Subtitles have no word times: S-RET plays the sentence"))
   (misete-gt-reader-play-range (or (misete-gt-reader-word-range)
                                    (user-error "No word here"))))
 
