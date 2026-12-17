@@ -207,7 +207,8 @@ longer.  A short sentence is one phrase.
 | =p=   | =misete-gt-previous-sentence= | move to the start of the previous one    |
 | =f=   | =misete-gt-next-phrase=       | move to the start of the next phrase     |
 | =b=   | =misete-gt-previous-phrase=   | move to the start of the previous one    |
-| =SPC= | =misete-gt-play-sentence=     | play the sentence at point               |
+| =SPC= | =misete-gt-play-toggle=       | play on from the sentence at point, or pause |
+| =S-SPC= | =misete-gt-play-sentence=   | play the sentence at point and stop      |
 | =.=   | =misete-gt-play-phrase=       | play the phrase at point                 |
 | =w=   | =misete-gt-play-word=         | play the word at point                   |
 | =r=   | =misete-gt-replay=            | play the last sentence, phrase or word again |
@@ -230,6 +231,20 @@ the buffer stops its mpv.
 
 To play the sound only, without the video window, set
 =misete-gt-mpv-arguments= to =("--no-video")=.
+
+** Following the video
+
+=SPC= plays the video on, without stopping, from the start of the
+sentence at point; pressed again, it pauses.  If point is still in the
+sentence being played when it is pressed, playing resumes where it
+paused; if point has moved to another sentence, playing starts there.
+
+While the video plays, whether =SPC= started it or the controls of the
+mpv window, the sentence being played is highlighted (face
+=misete-gt-current=) and kept in view: point moves only when that
+sentence would leave the window.  During a silence the last sentence
+played stays highlighted.  This works with the mpv misete-gt started
+for the buffer, not with a video opened in another player.
 
 ** Words
 

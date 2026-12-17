@@ -1,0 +1,120 @@
+;;; misete-gt-follow-test.el --- Tests for following playback  -*- lexical-binding: t; -*-
+
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
+;;; Commentary:
+
+;; Finding the sentence being played, highlighting it, and SPC as a
+;; play toggle.  The playing tests use a real mpv without window or
+;; sound on a 2-second video, and are skipped when mpv or ffmpeg is
+;; missing.
+
+;;; Code:
+
+(require 'misete-gt-test-helpers)
+
+(defmacro misete-gt-test-with-two-sentences (video &rest body)
+  "Run BODY in a reader of two sentences: 0.1-0.4 s and 0.9-1.3 s.
+If VIDEO is non-nil, the library video is a real 2-second video."
+  (declare (indent 1) (debug t))
+  `(misete-gt-test-with-library
+     (let ((dir (misete-gt-video-directory "v1"))
+           (misete-gt-use-yomikun nil)
+           (misete-gt-mpv-arguments '("--no-video" "--ao=null")))
+       (make-directory (expand-file-name "cohere" dir) t)
+       (when ,video
+         (let ((misete-gt-test-video-seconds 2))
+           (misete-gt-test-make-video (expand-file-name "v1.mp4" dir))))
+       (misete-gt-write-json
+        (misete-gt-transcript-file "v1")
+        '((transcription . [((text . "あい。うえ。")
+                             (words . [((text . "あい。") (offsets (from . 100) (to . 400)))
+                                       ((text . "うえ。") (offsets (from . 900) (to . 1300)))]))])))
+       (misete-gt-write-source "v1" '((id . "v1") (video . "v1.mp4")))
+       (let ((buffer (misete-gt-open "v1")))
+         (unwind-protect (with-current-buffer buffer ,@body)
+           (kill-buffer buffer))))))
+
+(defun misete-gt-test--sentence-text (range)
+  "Return the text of RANGE, a (BEG . END), or nil."
+  (and range (buffer-substring-no-properties (car range) (cdr range))))
+
+(ert-deftest misete-gt-test-sentence-at-time ()
+  "The sentence played at a time is the last one started by then."
+  (misete-gt-test-with-two-sentences nil
+    (should-not (misete-gt-reader-sentence-at-time 50))
+    (should (equal (misete-gt-test--sentence-text (misete-gt-reader-sentence-at-time 100)) "あい。"))
+    (should (equal (misete-gt-test--sentence-text (misete-gt-reader-sentence-at-time 300)) "あい。"))
+    ;; During the silence between them, still the first.
+    (should (equal (misete-gt-test--sentence-text (misete-gt-reader-sentence-at-time 600)) "あい。"))
+    (should (equal (misete-gt-test--sentence-text (misete-gt-reader-sentence-at-time 900)) "うえ。"))
+    (should (equal (misete-gt-test--sentence-text (misete-gt-reader-sentence-at-time 9000)) "うえ。"))))
+
+(ert-deftest misete-gt-test-sentence-at-time-many ()
+  "The search finds the right sentence among many."
+  (misete-gt-test-with-library
+    (let ((misete-gt-use-yomikun nil))
+      (make-directory (expand-file-name "cohere" (misete-gt-video-directory "v1")) t)
+      (copy-file (misete-gt-test-fixture "plain-40s.json") (misete-gt-transcript-file "v1"))
+      (misete-gt-write-source "v1" '((id . "v1") (video . "v1.mp4")))
+      (with-current-buffer (misete-gt-open "v1")
+        (unwind-protect
+            (seq-do (lambda (entry)
+                      (should (equal (misete-gt-reader-sentence-at-time (car entry)) (cdr entry)))
+                      (should (equal (misete-gt-reader-sentence-at-time (1+ (car entry))) (cdr entry))))
+                    misete-gt-reader--sentence-times)
+          (kill-buffer))))))
+
+(ert-deftest misete-gt-test-follow-highlight ()
+  "Following moves one highlight to the sentence being played."
+  (misete-gt-test-with-two-sentences nil
+    (misete-gt-reader--follow 0.05)
+    (should-not misete-gt-reader--current)
+    (misete-gt-reader--follow 0.2)
+    (should (equal (misete-gt-test--sentence-text
+                    (cons (overlay-start misete-gt-reader--current)
+                          (overlay-end misete-gt-reader--current)))
+                   "あい。"))
+    (let ((overlay misete-gt-reader--current))
+      (misete-gt-reader--follow 1.0)
+      (should (eq misete-gt-reader--current overlay))
+      (should (equal (misete-gt-test--sentence-text
+                      (cons (overlay-start overlay) (overlay-end overlay)))
+                     "うえ。")))))
+
+(ert-deftest misete-gt-test-play-keys ()
+  "SPC toggles playing; S-SPC plays the sentence at point."
+  (should (eq (keymap-lookup misete-gt-reader-mode-map "SPC") #'misete-gt-play-toggle))
+  (should (eq (keymap-lookup misete-gt-reader-mode-map "S-SPC") #'misete-gt-play-sentence)))
+
+(ert-deftest misete-gt-test-play-toggle ()
+  "SPC plays on and the highlight follows; SPC pauses; SPC elsewhere restarts there."
+  (misete-gt-test-skip-unless-programs "mpv" "ffmpeg")
+  (misete-gt-test-with-two-sentences t
+    (goto-char (point-min))
+    (misete-gt-play-toggle)
+    (let ((player misete-gt-reader--player))
+      (should (misete-gt-test-wait (lambda () (not (misete-gt-mpv-paused-p player))) 5))
+      ;; It plays past the end of the first sentence into the second.
+      (should (misete-gt-test-wait
+               (lambda () (and misete-gt-reader--current
+                               (equal (misete-gt-test--sentence-text
+                                       (cons (overlay-start misete-gt-reader--current)
+                                             (overlay-end misete-gt-reader--current)))
+                                      "うえ。")))
+               5))
+      (misete-gt-play-toggle)
+      (should (misete-gt-test-wait (lambda () (misete-gt-mpv-paused-p player)) 5))
+      ;; Point is still at the first sentence, not the one followed:
+      ;; SPC restarts there.
+      (goto-char (point-min))
+      (misete-gt-play-toggle)
+      (should (misete-gt-test-wait
+               (lambda () (let ((position (misete-gt-mpv-position player)))
+                            (and position (< position 0.5))))
+               5))
+      (misete-gt-play-toggle))))
+
+(provide 'misete-gt-follow-test)
+
+;;; misete-gt-follow-test.el ends here

@@ -38,9 +38,11 @@ For example (\"--no-video\") to play the sound only."
 (cl-defstruct (misete-gt-mpv (:constructor misete-gt-mpv--make))
   "A player: the mpv PROCESS, the IPC CONNECTION, the SOCKET file.
 STATE is a mutable plist: :stop-at (seconds) and :on-stop (function)
-while a range plays, :position (seconds) as last reported, and
-:requests, an alist of request ids and their callbacks."
-  process connection socket (state (list :requests nil)))
+while a range plays, :position (seconds) as last reported, :paused
+\(non-nil when mpv is paused, as last reported), :on-position (a
+function called with each reported position), and :requests, an alist
+of request ids and their callbacks."
+  process connection socket (state (list :requests nil :paused t)))
 
 (defun misete-gt-mpv--state-get (player key)
   "Return KEY of the state of PLAYER."
@@ -80,6 +82,7 @@ not open it."
                                   :service socket :noquery t :coding 'utf-8
                                   :filter (misete-gt-mpv--filter player)))
       (misete-gt-mpv-command player '("observe_property" 1 "time-pos"))
+      (misete-gt-mpv-command player '("observe_property" 2 "pause"))
       (misete-gt-mpv--wait-loaded player file)
       player)))
 
@@ -148,7 +151,9 @@ It reads mpv's messages, one JSON object per line, and passes each to
                                        :false-object nil))))))))
 
 (defun misete-gt-mpv--handle (player message)
-  "Act on MESSAGE from PLAYER's mpv: a reply, or a change of position."
+  "Act on MESSAGE from PLAYER's mpv: a reply, or a change of property.
+A change of position stops a range that has reached its end and is
+passed to the :on-position function; a change of pause is recorded."
   (let ((id (alist-get 'request_id message)))
     (cond
      ((and id (assq id (misete-gt-mpv--state-get player :requests)))
@@ -162,8 +167,14 @@ It reads mpv's messages, one JSON object per line, and passes each to
       (let ((position (alist-get 'data message))
             (stop-at (misete-gt-mpv--state-get player :stop-at)))
         (misete-gt-mpv--state-put player :position position)
+        (when-let* ((on-position (misete-gt-mpv--state-get player :on-position)))
+          (funcall on-position position))
         (when (and stop-at (>= position stop-at))
-          (misete-gt-mpv-stop player)))))))
+          (misete-gt-mpv-stop player))))
+     ((and (equal (alist-get 'event message) "property-change")
+           (equal (alist-get 'name message) "pause"))
+      ;; mpv reports pause as true or false; false is read as nil.
+      (misete-gt-mpv--state-put player :paused (eq (alist-get 'data message) t))))))
 
 (defun misete-gt-mpv-play (player start end &optional on-stop)
   "Play PLAYER's video from START to END, in seconds.
@@ -183,6 +194,27 @@ starts."
     (misete-gt-mpv--state-put player :on-stop nil)
     (misete-gt-mpv-command player '("set_property" "pause" t))
     (when on-stop (funcall on-stop))))
+
+(defun misete-gt-mpv-play-from (player start)
+  "Play PLAYER's video from START, in seconds, without stopping.
+A range being played is ended first, as by `misete-gt-mpv-stop'."
+  (misete-gt-mpv-stop player)
+  (misete-gt-mpv-command player `("seek" ,start "absolute+exact"))
+  (misete-gt-mpv-command player '("set_property" "pause" :false)))
+
+(defun misete-gt-mpv-resume (player)
+  "Resume PLAYER where it paused, without stopping at any end."
+  (misete-gt-mpv--state-put player :stop-at nil)
+  (misete-gt-mpv-command player '("set_property" "pause" :false)))
+
+(defun misete-gt-mpv-paused-p (player)
+  "Return non-nil if PLAYER's mpv is paused, as last reported."
+  (misete-gt-mpv--state-get player :paused))
+
+(defun misete-gt-mpv-set-on-position (player function)
+  "Call FUNCTION with each playback position PLAYER reports, in seconds.
+FUNCTION nil stops the calls."
+  (misete-gt-mpv--state-put player :on-position function))
 
 (defun misete-gt-mpv-position (player)
   "Return the playback position of PLAYER, in seconds, as last reported."

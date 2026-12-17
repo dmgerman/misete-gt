@@ -22,7 +22,9 @@
 ;;
 ;; Playing a sentence or a phrase starts an mpv for the buffer, if it
 ;; has none, and plays the range from its first character's start to
-;; its last character's end, highlighted while it plays.
+;; its last character's end, highlighted while it plays.  SPC plays on
+;; without stopping, and while the video plays, whoever started it, the
+;; sentence being played is highlighted and kept in view.
 ;;
 ;; When yomikun-gt is installed, the buffer is processed by it
 ;; (`yomikun-gt-do-buffer'), which splits the text into words with
@@ -83,6 +85,11 @@ after it without changing the text."
   :type 'function
   :group 'misete-gt)
 
+(defface misete-gt-current
+  '((t :inherit secondary-selection))
+  "Face of the sentence being followed while the video plays."
+  :group 'misete-gt)
+
 (defface misete-gt-playing
   '((t :inherit highlight))
   "Face of the sentence or phrase being played."
@@ -102,6 +109,13 @@ transcribed again or its punctuation restored.")
 (defvar-local misete-gt-reader--playing nil
   "Overlay on the range being played, or nil.")
 
+(defvar-local misete-gt-reader--current nil
+  "Overlay on the sentence being followed, or nil.")
+
+(defvar-local misete-gt-reader--sentence-times nil
+  "Vector of the sentences as (START-MS BEG . END), in order.
+Used to find the sentence being played from the playback position.")
+
 (defvar-local misete-gt-reader--last-range nil
   "The last range played, (BEG . END) buffer positions, for replaying.")
 
@@ -112,7 +126,8 @@ transcribed again or its punctuation restored.")
   "p" #'misete-gt-previous-sentence
   "f" #'misete-gt-next-phrase
   "b" #'misete-gt-previous-phrase
-  "SPC" #'misete-gt-play-sentence
+  "SPC" #'misete-gt-play-toggle
+  "S-SPC" #'misete-gt-play-sentence
   "." #'misete-gt-play-phrase
   "RET" #'misete-gt-define
   "t" #'misete-gt-translate
@@ -133,28 +148,33 @@ transcribed again or its punctuation restored.")
 (defun misete-gt-reader-insert (transcript)
   "Insert TRANSCRIPT at point, one sentence per line, sentences apart.
 Each character gets its times, its sentence number and its phrase
-number as text properties."
+number as text properties.  Return the vector of the sentences as
+\(START-MS BEG . END), in order."
   (let ((text (misete-gt-transcript-text transcript))
         (starts (misete-gt-transcript-start transcript))
         (ends (misete-gt-transcript-end transcript)))
-    (seq-do-indexed
-     (lambda (sentence n)
-       (unless (zerop n) (insert "\n\n"))
-       (let ((offset (- (point) (car sentence))))
-         (insert (substring text (car sentence) (cdr sentence)))
-         (seq-do (lambda (i)
-                   (add-text-properties (+ offset i) (+ offset i 1)
-                                        (list 'misete-gt-start (aref starts i)
-                                              'misete-gt-end (aref ends i))))
-                 (number-sequence (car sentence) (1- (cdr sentence))))
-         (put-text-property (+ offset (car sentence)) (+ offset (cdr sentence))
-                            'misete-gt-sentence n)
-         (seq-do (lambda (phrase)
-                   (put-text-property (+ offset (car phrase)) (+ offset (cdr phrase))
-                                      'misete-gt-phrase (cons n (car phrase))))
-                 (misete-gt-transcript-phrases transcript sentence))))
-     (misete-gt-transcript-sentences transcript))
-    (insert "\n")))
+    (prog1
+        (vconcat
+         (seq-map-indexed
+          (lambda (sentence n)
+            (unless (zerop n) (insert "\n\n"))
+            (let ((offset (- (point) (car sentence))))
+              (insert (substring text (car sentence) (cdr sentence)))
+              (seq-do (lambda (i)
+                        (add-text-properties (+ offset i) (+ offset i 1)
+                                             (list 'misete-gt-start (aref starts i)
+                                                   'misete-gt-end (aref ends i))))
+                      (number-sequence (car sentence) (1- (cdr sentence))))
+              (put-text-property (+ offset (car sentence)) (+ offset (cdr sentence))
+                                 'misete-gt-sentence n)
+              (seq-do (lambda (phrase)
+                        (put-text-property (+ offset (car phrase)) (+ offset (cdr phrase))
+                                           'misete-gt-phrase (cons n (car phrase))))
+                      (misete-gt-transcript-phrases transcript sentence))
+              (cons (aref starts (car sentence))
+                    (cons (+ offset (car sentence)) (+ offset (cdr sentence))))))
+          (misete-gt-transcript-sentences transcript)))
+      (insert "\n"))))
 
 ;;;###autoload
 (defun misete-gt-open (id)
@@ -175,7 +195,8 @@ Its punctuated text is shown if it has one (see `misete-gt-punctuate')."
             (misete-gt-reader-mode)
             (setq misete-gt-reader-id id
                   misete-gt-reader--sources sources)
-            (misete-gt-reader-insert (misete-gt-video-transcript id))
+            (setq misete-gt-reader--sentence-times
+                  (misete-gt-reader-insert (misete-gt-video-transcript id)))
             (misete-gt-reader--yomikun)
             (goto-char (point-min))
             (set-buffer-modified-p nil)))))
@@ -275,6 +296,40 @@ numbers)."
   (interactive)
   (misete-gt-reader--move 'misete-gt-phrase -1))
 
+(defun misete-gt-reader-sentence-at-time (ms)
+  "Return the (BEG . END) of the sentence being played at MS milliseconds.
+It is the last sentence starting at or before MS, so during a silence
+the sentence before it; nil before the first sentence."
+  (let ((times misete-gt-reader--sentence-times))
+    (when (and times (> (length times) 0) (<= (car (aref times 0)) ms))
+      (cdr (aref times (misete-gt-reader--last-at-or-before times ms 0 (1- (length times))))))))
+
+(defun misete-gt-reader--last-at-or-before (times ms low high)
+  "Return the index of the last element of TIMES that starts by MS.
+Only the elements LOW to HIGH are searched.  TIMES is sorted by start,
+and its element LOW starts at or before MS."
+  (if (= low high)
+      low
+    (let ((middle (/ (+ low high 1) 2)))
+      (if (<= (car (aref times middle)) ms)
+          (misete-gt-reader--last-at-or-before times ms middle high)
+        (misete-gt-reader--last-at-or-before times ms low (1- middle))))))
+
+(defun misete-gt-reader--follow (seconds)
+  "Highlight the sentence being played at SECONDS and keep it in view.
+Point moves only in a window where the sentence would not be visible."
+  (when-let* ((range (misete-gt-reader-sentence-at-time (round (* seconds 1000)))))
+    (unless (and misete-gt-reader--current
+                 (overlay-buffer misete-gt-reader--current)
+                 (= (overlay-start misete-gt-reader--current) (car range)))
+      (if (and misete-gt-reader--current (overlay-buffer misete-gt-reader--current))
+          (move-overlay misete-gt-reader--current (car range) (cdr range))
+        (setq misete-gt-reader--current (make-overlay (car range) (cdr range)))
+        (overlay-put misete-gt-reader--current 'face 'misete-gt-current))
+      (dolist (window (get-buffer-window-list (current-buffer) nil t))
+        (unless (pos-visible-in-window-p (car range) window)
+          (set-window-point window (car range)))))))
+
 ;;;; Playing
 
 (defun misete-gt-reader--player ()
@@ -284,7 +339,13 @@ numbers)."
     (setq misete-gt-reader--player
           (misete-gt-mpv-start
            (expand-file-name (alist-get 'video (misete-gt-read-source misete-gt-reader-id))
-                             (misete-gt-video-directory misete-gt-reader-id)))))
+                             (misete-gt-video-directory misete-gt-reader-id))))
+    (let ((buffer (current-buffer)))
+      (misete-gt-mpv-set-on-position
+       misete-gt-reader--player
+       (lambda (seconds)
+         (when (buffer-live-p buffer)
+           (with-current-buffer buffer (misete-gt-reader--follow seconds)))))))
   misete-gt-reader--player)
 
 (defun misete-gt-reader--quit-player ()
@@ -320,6 +381,25 @@ and ends at least 10 milliseconds after it starts."
                               (with-current-buffer buffer
                                 (when (eq misete-gt-reader--playing overlay)
                                   (setq misete-gt-reader--playing nil)))))))))
+
+(defun misete-gt-play-toggle ()
+  "Pause if the video plays; otherwise play on without stopping.
+Playing starts at the sentence at point, or resumes where playback
+paused when point is still in the sentence being followed."
+  (interactive)
+  (let ((player (misete-gt-reader--player)))
+    (if (not (misete-gt-mpv-paused-p player))
+        (misete-gt-mpv-stop player)
+      (let ((sentence (or (misete-gt-reader-range 'misete-gt-sentence)
+                          (user-error "No sentence here"))))
+        (if (and misete-gt-reader--current
+                 (overlay-buffer misete-gt-reader--current)
+                 (= (overlay-start misete-gt-reader--current) (car sentence)))
+            (misete-gt-mpv-resume player)
+          (misete-gt-mpv-play-from
+           player (/ (car (misete-gt-reader-play-time
+                           (misete-gt-reader-range-time sentence)))
+                     1000.0)))))))
 
 (defun misete-gt-play-sentence ()
   "Play the sentence at point."
