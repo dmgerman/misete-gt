@@ -191,6 +191,10 @@ Its punctuated text is shown if it has one (see `misete-gt-punctuate')."
         (unless (and (equal misete-gt-reader-id id)
                      (equal misete-gt-reader--sources sources))
           (let ((inhibit-read-only t))
+            ;; The mode resets buffer-local variables, the player among
+            ;; them: stop its mpv first, or it would keep running.
+            (when (derived-mode-p 'misete-gt-reader-mode)
+              (misete-gt-reader--quit-player))
             (erase-buffer)
             (misete-gt-reader-mode)
             (setq misete-gt-reader-id id

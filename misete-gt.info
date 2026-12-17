@@ -41,6 +41,7 @@ played.  The word lookups of yomikun-gt come in the next stage.
 
 Reading a transcript and playing it
 
+* Following the video::
 * Words::
 
 
@@ -257,21 +258,22 @@ so that a part of it can be played on its own: a sentence longer than
 ‘misete-gt-phrase-max’ characters (80) is divided until no phrase is
 longer.  A short sentence is one phrase.
 
-Key     Command                         Effect
----------------------------------------------------------------------------------------
-‘n’     ‘misete-gt-next-sentence’       move to the start of the next sentence
-‘p’     ‘misete-gt-previous-sentence’   move to the start of the previous one
-‘f’     ‘misete-gt-next-phrase’         move to the start of the next phrase
-‘b’     ‘misete-gt-previous-phrase’     move to the start of the previous one
-‘SPC’   ‘misete-gt-play-sentence’       play the sentence at point
-‘.’     ‘misete-gt-play-phrase’         play the phrase at point
-‘w’     ‘misete-gt-play-word’           play the word at point
-‘r’     ‘misete-gt-replay’              play the last sentence, phrase or word again
-‘RET’   ‘misete-gt-define’              show the definition of the word at point
-‘t’     ‘misete-gt-translate’           translate the sentence at point
-‘c’     ‘misete-gt-translate-clear’     remove the translations
-‘s’     ‘misete-gt-stop’                stop playing
-‘q’     ‘quit-window’                   close the window
+Key       Command                         Effect
+-----------------------------------------------------------------------------------------
+‘n’       ‘misete-gt-next-sentence’       move to the start of the next sentence
+‘p’       ‘misete-gt-previous-sentence’   move to the start of the previous one
+‘f’       ‘misete-gt-next-phrase’         move to the start of the next phrase
+‘b’       ‘misete-gt-previous-phrase’     move to the start of the previous one
+‘SPC’     ‘misete-gt-play-toggle’         play on from the sentence at point, or pause
+‘S-SPC’   ‘misete-gt-play-sentence’       play the sentence at point and stop
+‘.’       ‘misete-gt-play-phrase’         play the phrase at point
+‘w’       ‘misete-gt-play-word’           play the word at point
+‘r’       ‘misete-gt-replay’              play the last sentence, phrase or word again
+‘RET’     ‘misete-gt-define’              show the definition of the word at point
+‘t’       ‘misete-gt-translate’           translate the sentence at point
+‘c’       ‘misete-gt-translate-clear’     remove the translations
+‘s’       ‘misete-gt-stop’                stop playing
+‘q’       ‘quit-window’                   close the window
 
    The first time something is played, misete-gt starts mpv on the
 video, paused, in its own window.  Playing a sentence or a phrase plays
@@ -288,10 +290,29 @@ because mpv takes that long to stop.  The highlight uses the face
 
 * Menu:
 
+* Following the video::
 * Words::
 
 
-File: misete-gt.info,  Node: Words,  Up: Reading a transcript and playing it
+File: misete-gt.info,  Node: Following the video,  Next: Words,  Up: Reading a transcript and playing it
+
+Following the video
+===================
+
+‘SPC’ plays the video on, without stopping, from the start of the
+sentence at point; pressed again, it pauses.  If point is still in the
+sentence being played when it is pressed, playing resumes where it
+paused; if point has moved to another sentence, playing starts there.
+
+   While the video plays, whether ‘SPC’ started it or the controls of
+the mpv window, the sentence being played is highlighted (face
+‘misete-gt-current’) and kept in view: point moves only when that
+sentence would leave the window.  During a silence the last sentence
+played stays highlighted.  This works with the mpv misete-gt started for
+the buffer, not with a video opened in another player.
+
+
+File: misete-gt.info,  Node: Words,  Prev: Following the video,  Up: Reading a transcript and playing it
 
 Words
 =====
@@ -401,18 +422,19 @@ these environment variables are set, and is skipped otherwise:
 
 Tag Table:
 Node: Top192
-Node: Requirements1275
-Node: Installation2966
-Node: The media library3624
-Node: Adding a video from YouTube4854
-Node: Adding a local video5764
-Node: Transcribing a video6968
-Node: Restoring the punctuation8469
-Node: Reading a transcript and playing it9880
-Node: Words13073
-Node: Progress and errors14499
-Node: Configuration15423
-Node: Running the tests18111
+Node: Requirements1299
+Node: Installation2990
+Node: The media library3648
+Node: Adding a video from YouTube4878
+Node: Adding a local video5788
+Node: Transcribing a video6992
+Node: Restoring the punctuation8493
+Node: Reading a transcript and playing it9904
+Node: Following the video13255
+Node: Words14088
+Node: Progress and errors15542
+Node: Configuration16466
+Node: Running the tests19154
 
 End Tag Table
 

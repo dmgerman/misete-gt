@@ -115,6 +115,20 @@ If VIDEO is non-nil, the library video is a real 2-second video."
                5))
       (misete-gt-play-toggle))))
 
+(ert-deftest misete-gt-test-rebuild-stops-player ()
+  "Rebuilding a buffer whose transcript changed stops its mpv first."
+  (misete-gt-test-skip-unless-programs "mpv" "ffmpeg")
+  (misete-gt-test-with-two-sentences t
+    (goto-char (point-min))
+    (misete-gt-play-sentence)
+    (let ((process (misete-gt-mpv-process misete-gt-reader--player)))
+      (should (process-live-p process))
+      ;; A new transcript: the buffer is rebuilt when opened again.
+      (set-file-times (misete-gt-transcript-file "v1") (time-add nil 10))
+      (misete-gt-open "v1")
+      (should-not misete-gt-reader--player)
+      (should (misete-gt-test-wait (lambda () (not (process-live-p process))) 5)))))
+
 (provide 'misete-gt-follow-test)
 
 ;;; misete-gt-follow-test.el ends here
