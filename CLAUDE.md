@@ -69,7 +69,9 @@ Each file requires only the files above it in the list below:
 - Restored punctuation may only add or remove characters matching
   `misete-gt-transcript-untimed-regexp`; anything else is rejected,
   so the per-character times stay valid.
-- yomikun-gt is optional (`misete-gt-use-yomikun`); it only adds text
+- yomikun-gt is optional (`misete-gt-use-yomikun`); the reader turns on
+  `yomikun-gt-minor-mode` (not just its parser), so yomikun-gt's
+  features reach the reader as they are added.  It only adds text
   properties (`begin`, `end`, `yomikun-gt-morph`, ...) and overlays,
   inside `with-silent-modifications`, so it works on the read-only
   reader buffer.  It sends MeCab the text with line breaks turned into

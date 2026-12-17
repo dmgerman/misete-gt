@@ -248,11 +248,15 @@ for the buffer, not with a video opened in another player.
 
 ** Words
 
-When yomikun-gt is installed, =misete-gt-open= has it process the
-transcript: yomikun-gt splits the text into words with MeCab, and
-colours them by part of speech and by whether you know them, as in any
-buffer it processes.  =w= then plays the word at point, from its first
-character's start to its last character's end.  A word yomikun-gt
+When yomikun-gt is installed, =misete-gt-open= turns on
+=yomikun-gt-minor-mode= in the transcript buffer, so yomikun-gt works
+there as in any buffer: it splits the text into words with MeCab,
+colours them by part of speech and by whether you know them, and brings
+its keys (marking a word as known with =k=, kanji with =K=, the
+vocabulary report with =R=, and the rest).  yomikun-gt's keys and the
+reader's do not overlap, and whatever yomikun-gt gains later is
+available in transcripts too.  =w= plays the word at point, from its
+first character's start to its last character's end.  A word yomikun-gt
 leaves alone (in Latin letters, for example "iPad") is the word around
 point.  yomikun-gt only adds text properties and overlays, so the text
 and its times are not changed.
@@ -268,9 +272,9 @@ the translations.  Other commands can be set in
 =misete-gt-translate-clear-command=.
 
 Set =misete-gt-use-yomikun= to nil to open transcripts without
-yomikun-gt.  If yomikun-gt cannot process the transcript (MeCab not
-configured, for example), the transcript opens without words and a
-message says why.
+yomikun-gt; =x= turns its mode off in one buffer.  If yomikun-gt cannot
+process the transcript (MeCab not configured, for example), the
+transcript opens without words and a message says why.
 
 * Progress and errors
 

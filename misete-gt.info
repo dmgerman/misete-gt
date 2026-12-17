@@ -258,22 +258,22 @@ so that a part of it can be played on its own: a sentence longer than
 ‘misete-gt-phrase-max’ characters (80) is divided until no phrase is
 longer.  A short sentence is one phrase.
 
-Key       Command                         Effect
------------------------------------------------------------------------------------------
-‘n’       ‘misete-gt-next-sentence’       move to the start of the next sentence
-‘p’       ‘misete-gt-previous-sentence’   move to the start of the previous one
-‘f’       ‘misete-gt-next-phrase’         move to the start of the next phrase
-‘b’       ‘misete-gt-previous-phrase’     move to the start of the previous one
-‘SPC’     ‘misete-gt-play-toggle’         play on from the sentence at point, or pause
-‘S-SPC’   ‘misete-gt-play-sentence’       play the sentence at point and stop
-‘.’       ‘misete-gt-play-phrase’         play the phrase at point
-‘w’       ‘misete-gt-play-word’           play the word at point
-‘r’       ‘misete-gt-replay’              play the last sentence, phrase or word again
-‘RET’     ‘misete-gt-define’              show the definition of the word at point
-‘t’       ‘misete-gt-translate’           translate the sentence at point
-‘c’       ‘misete-gt-translate-clear’     remove the translations
-‘s’       ‘misete-gt-stop’                stop playing
-‘q’       ‘quit-window’                   close the window
+Key          Command                         Effect
+--------------------------------------------------------------------------------------------
+‘n’          ‘misete-gt-next-sentence’       move to the start of the next sentence
+‘p’          ‘misete-gt-previous-sentence’   move to the start of the previous one
+‘f’          ‘misete-gt-next-phrase’         move to the start of the next phrase
+‘b’          ‘misete-gt-previous-phrase’     move to the start of the previous one
+‘SPC’        ‘misete-gt-play-toggle’         play on from the sentence at point, or pause
+‘S-RET’      ‘misete-gt-play-sentence’       play the sentence at point and stop
+‘S-SPC’      ‘misete-gt-play-sentence’       the same
+‘.’          ‘misete-gt-play-phrase’         play the phrase at point
+‘w’          ‘misete-gt-play-word’           play the word at point
+‘r’          ‘misete-gt-replay’              play the last sentence, phrase or word again
+‘d’, ‘RET’   ‘misete-gt-define’              show the definition of the word at point
+‘t’          ‘misete-gt-translate’           translate the sentence at point
+‘c’          ‘misete-gt-translate-clear’     remove the translations
+‘q’          ‘quit-window’                   close the window
 
    The first time something is played, misete-gt starts mpv on the
 video, paused, in its own window.  Playing a sentence or a phrase plays
@@ -317,19 +317,24 @@ File: misete-gt.info,  Node: Words,  Prev: Following the video,  Up: Reading a t
 Words
 =====
 
-When yomikun-gt is installed, ‘misete-gt-open’ has it process the
-transcript: yomikun-gt splits the text into words with MeCab, and
-colours them by part of speech and by whether you know them, as in any
-buffer it processes.  ‘w’ then plays the word at point, from its first
-character's start to its last character's end.  A word yomikun-gt leaves
-alone (in Latin letters, for example "iPad") is the word around point.
-yomikun-gt only adds text properties and overlays, so the text and its
-times are not changed.
+When yomikun-gt is installed, ‘misete-gt-open’ turns on
+‘yomikun-gt-minor-mode’ in the transcript buffer, so yomikun-gt works
+there as in any buffer: it splits the text into words with MeCab,
+colours them by part of speech and by whether you know them, and brings
+its keys (marking a word as known with ‘k’, kanji with ‘K’, the
+vocabulary report with ‘R’, and the rest).  yomikun-gt's keys and the
+reader's do not overlap, and whatever yomikun-gt gains later is
+available in transcripts too.  ‘w’ plays the word at point, from its
+first character's start to its last character's end.  A word yomikun-gt
+leaves alone (in Latin letters, for example "iPad") is the word around
+point.  yomikun-gt only adds text properties and overlays, so the text
+and its times are not changed.
 
-   ‘RET’ shows the definition of the word at point, and ‘t’ translates
-the sentence at point, with the same commands as yomikun-gt's minor mode
-in the author's configuration: ‘yomikun-gt-dict-define-at-point’ and
-‘immersive-translate-paragraph’ (immersive-translate
+   ‘d’ or ‘RET’ shows the definition of the word at point, and ‘t’
+translates the sentence at point, with the same keys and commands as
+yomikun-gt's minor mode in the author's configuration:
+‘yomikun-gt-dict-define-at-point’ and ‘immersive-translate-paragraph’
+(immersive-translate
 (https://github.com/Elilif/emacs-immersive-translate)), which shows the
 translation after the sentence without changing the text; ‘c’ removes
 the translations.  Other commands can be set in
@@ -337,9 +342,9 @@ the translations.  Other commands can be set in
 ‘misete-gt-translate-clear-command’.
 
    Set ‘misete-gt-use-yomikun’ to nil to open transcripts without
-yomikun-gt.  If yomikun-gt cannot process the transcript (MeCab not
-configured, for example), the transcript opens without words and a
-message says why.
+yomikun-gt; ‘x’ turns its mode off in one buffer.  If yomikun-gt cannot
+process the transcript (MeCab not configured, for example), the
+transcript opens without words and a message says why.
 
 
 File: misete-gt.info,  Node: Progress and errors,  Next: Configuration,  Prev: Reading a transcript and playing it,  Up: Top
@@ -430,11 +435,11 @@ Node: Adding a local video5788
 Node: Transcribing a video6992
 Node: Restoring the punctuation8493
 Node: Reading a transcript and playing it9904
-Node: Following the video13255
-Node: Words14088
-Node: Progress and errors15542
-Node: Configuration16466
-Node: Running the tests19154
+Node: Following the video13303
+Node: Words14136
+Node: Progress and errors15932
+Node: Configuration16856
+Node: Running the tests19544
 
 End Tag Table
 

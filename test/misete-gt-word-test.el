@@ -150,6 +150,8 @@ that calls it (definition and translation)."
 (defvar yomikun-gt-mecab-dict-dir)
 (defvar yomikun-gt-mecab-dict-type)
 (defvar yomikun-gt-db-status-file)
+(defvar yomikun-gt-db-dict-file)
+(defvar yomikun-gt-minor-mode)
 (defvar yomikun-gt-db-status)
 (declare-function yomikun-gt-db-status-create "ext:yomikun-gt-db")
 (declare-function emacsql-close "ext:emacsql")
@@ -162,7 +164,9 @@ that calls it (definition and translation)."
          (yomikun-gt-mecab-dict-dir (getenv "MISETE_GT_MECAB_DICT_DIR"))
          (yomikun-gt-mecab-dict-type 'unidic)
          (yomikun-gt-db-status-file (expand-file-name "status.db" db-dir))
-         (yomikun-gt-db-status nil))
+         (yomikun-gt-db-status nil)
+         ;; No dictionary database: compound detection is skipped.
+         (yomikun-gt-db-dict-file nil))
     (unwind-protect
         (progn
           (yomikun-gt-db-status-create)
@@ -176,6 +180,10 @@ that calls it (definition and translation)."
                  (buffer (misete-gt-open "v1")))
              (unwind-protect
                  (with-current-buffer buffer
+                   ;; yomikun-gt's mode is on, with its keys.
+                   (should yomikun-gt-minor-mode)
+                   (should (eq (key-binding "k") 'yomikun-gt-mark-at-point-as-known))
+                   (should (eq (key-binding "n") #'misete-gt-next-sentence))
                    ;; The text is unchanged, and so are the times.
                    (should (equal (buffer-substring-no-properties (point-min) (point-max))
                                   (substring-no-properties plain)))

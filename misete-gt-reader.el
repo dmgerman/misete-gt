@@ -26,12 +26,14 @@
 ;; without stopping, and while the video plays, whoever started it, the
 ;; sentence being played is highlighted and kept in view.
 ;;
-;; When yomikun-gt is installed, the buffer is processed by it
-;; (`yomikun-gt-do-buffer'), which splits the text into words with
-;; MeCab and puts each word's range on its characters (text properties
-;; `begin' and `end'); a single word can then be played.  yomikun-gt
-;; only adds text properties and overlays, so the text and its times
-;; are unchanged.
+;; When yomikun-gt is installed, `yomikun-gt-minor-mode' is turned on
+;; in the buffer, so everything yomikun-gt offers is available as it
+;; is in any buffer, including what it gains later: words split by
+;; MeCab and coloured, marking them as known, definitions, kanji, the
+;; vocabulary report.  Each word's range is on its characters (text
+;; properties `begin' and `end'), so a single word can be played.
+;; yomikun-gt only adds text properties and overlays, so the text and
+;; its times are unchanged; its keys and the reader's do not overlap.
 
 ;;; Code:
 
@@ -57,13 +59,14 @@ were heard ending late; -30 sounded right to the user."
   :group 'misete-gt)
 
 (defcustom misete-gt-use-yomikun t
-  "Non-nil means process transcript buffers with yomikun-gt, if installed.
-yomikun-gt splits the text into words, which can then be played one by
-one."
+  "Non-nil means turn on `yomikun-gt-minor-mode' in transcript buffers.
+Only when yomikun-gt is installed.  yomikun-gt splits the text into
+words, which can then be played one by one, and brings its own
+commands."
   :type 'boolean
   :group 'misete-gt)
 
-(declare-function yomikun-gt-do-buffer "ext:yomikun-gt")
+(declare-function yomikun-gt-minor-mode "ext:yomikun-gt")
 
 (defcustom misete-gt-define-command 'yomikun-gt-dict-define-at-point
   "Command that shows the definition of the word at point.
@@ -222,12 +225,13 @@ Its punctuated text is shown if it has one (see `misete-gt-punctuate')."
           (list (misete-gt-transcript-file id) (misete-gt-punctuation-file id))))
 
 (defun misete-gt-reader--yomikun ()
-  "Process the buffer with yomikun-gt, if it is used and installed.
-A failure (MeCab not configured, for example) is reported, and the
-buffer stays usable without words."
+  "Turn on `yomikun-gt-minor-mode', if it is used and installed.
+The mode parses the buffer, finds compounds and brings yomikun-gt's
+keys.  A failure (MeCab not configured, for example) is reported, and
+the buffer stays usable without words."
   (when (and misete-gt-use-yomikun (require 'yomikun-gt nil t))
     (condition-case err
-        (yomikun-gt-do-buffer)
+        (yomikun-gt-minor-mode 1)
       (error (message "misete-gt: yomikun-gt could not process the transcript: %s"
                       (error-message-string err))))))
 
