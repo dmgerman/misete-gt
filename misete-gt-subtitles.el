@@ -203,6 +203,13 @@ Every character has its cue's start and end."
 
 (defun misete-gt-video-subtitle-file (id)
   "Return the subtitle file of the video ID to use as a transcript, or nil.
+The file of `misete-gt-video-subtitle-entry', if it exists."
+  (when-let* ((entry (misete-gt-video-subtitle-entry id)))
+    (let ((file (expand-file-name (alist-get 'file entry) (misete-gt-video-directory id))))
+      (and (file-exists-p file) file))))
+
+(defun misete-gt-video-subtitle-entry (id)
+  "Return the source record entry of the subtitles of the video ID to use, or nil.
 The first subtitle file of its source record in a language of
 `misete-gt-subtitle-languages'; files the user added (see
 `misete-gt-add-subtitles') come before the others."
@@ -215,8 +222,39 @@ The first subtitle file of its source record in a language of
                                                     misete-gt-subtitle-languages))))
                                (append (seq-filter user-p entries)
                                        (seq-remove user-p entries)))))
-    (let ((file (expand-file-name (alist-get 'file entry) (misete-gt-video-directory id))))
-      (and (file-exists-p file) file))))
+    entry))
+
+;;;; Timing corrections
+
+(defun misete-gt-subtitles-shift (cues ms)
+  "Return CUES with MS milliseconds added to their starts and ends.
+Times are not clamped at 0, so a shift can be undone exactly."
+  (mapcar (lambda (cue)
+            (plist-put (plist-put (copy-sequence cue) :start (+ (plist-get cue :start) ms))
+                       :end (+ (plist-get cue :end) ms)))
+          cues))
+
+(defun misete-gt-video-subtitle-offset (id)
+  "Return the offset, in milliseconds, of the subtitles of the video ID.
+It is added to every cue's times when the transcript is read from
+them; 0 if none was set (see `misete-gt-sync-subtitles')."
+  (or (alist-get 'offset (misete-gt-video-subtitle-entry id)) 0))
+
+(defun misete-gt-subtitles-set-offset (id ms)
+  "Set the offset of the subtitles of the video ID to MS milliseconds.
+It is kept in their entry of the source record; the subtitle file is
+not changed."
+  (let* ((record (misete-gt-read-source id))
+         (entry (or (misete-gt-video-subtitle-entry id)
+                    (user-error "%s has no subtitles" id)))
+         (new (cons (cons 'offset ms) (seq-remove (lambda (pair) (eq (car pair) 'offset)) entry))))
+    (misete-gt-write-source
+     id (cons (cons 'subtitles
+                    (vconcat (mapcar (lambda (s) (if (equal (alist-get 'file s) (alist-get 'file entry))
+                                                     new
+                                                   s))
+                                     (alist-get 'subtitles record))))
+              (seq-remove (lambda (pair) (eq (car pair) 'subtitles)) record)))))
 
 ;;;; Subtitles the user provides
 

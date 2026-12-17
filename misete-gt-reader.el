@@ -39,6 +39,7 @@
 
 ;;; Code:
 
+(require 'cl-lib)
 (require 'misete-gt-library)
 (require 'misete-gt-transcribe)
 (require 'misete-gt-transcript)
@@ -202,6 +203,8 @@ Used to find the sentence being played from the playback position.")
   "W" #'misete-gt-toggle-follow-words
   "F" #'misete-gt-toggle-follow-point
   "#" #'misete-gt-toggle-times
+  "S" #'misete-gt-sync-subtitles
+  "@" #'misete-gt-adjust-subtitles
   "q" #'misete-gt-quit
   ;; Annotations, kept in the video's sidecar file.
   "a" #'misete-gt-annotate
@@ -276,7 +279,7 @@ or add a subtitle file (M-x misete-gt-add-subtitles)" id)))
                  (format "*misete-gt: %s*"
                          (or (alist-get 'title (misete-gt-read-source id)) id)))))
     (with-current-buffer buffer
-      (let ((sources (misete-gt-reader--source-times id)))
+      (let ((sources (misete-gt-reader--sources-key id)))
         (unless (and (equal misete-gt-reader-id id)
                      (equal misete-gt-reader--sources sources))
           (let ((inhibit-read-only t))
@@ -311,6 +314,14 @@ it does not have."
                  (file-attribute-modification-time (file-attributes file))))
           (list (misete-gt-transcript-file id) (misete-gt-punctuation-file id)
                 (misete-gt-video-subtitle-file id))))
+
+(defun misete-gt-reader--sources-key (id)
+  "Return what the transcript buffer of the video ID is made from.
+The modification times of its files (see `misete-gt-reader--source-times')
+and the offset of its subtitles: the buffer is made again when one
+changes."
+  (append (misete-gt-reader--source-times id)
+          (list (misete-gt-video-subtitle-offset id))))
 
 (defun misete-gt-reader--yomikun ()
   "Turn on `yomikun-gt-minor-mode', if it is used and installed.
@@ -508,6 +519,73 @@ as a line prefix, and indents its continuation lines as much."
           (overlay-put overlay 'misete-gt-time t)
           (overlay-put overlay 'line-prefix prefix)
           (overlay-put overlay 'wrap-prefix (make-string (string-width prefix) ?\s)))))))
+
+(defun misete-gt-reader--time-runs ()
+  "Return the buffer's runs of characters with the same times.
+Each is (BEG END START-MS END-MS); characters without times are left out."
+  (cl-loop for pos = (point-min) then next
+           while (< pos (point-max))
+           for next = (min (next-single-property-change pos 'misete-gt-start nil (point-max))
+                           (next-single-property-change pos 'misete-gt-end nil (point-max)))
+           when (get-text-property pos 'misete-gt-start)
+           collect (list pos next (get-text-property pos 'misete-gt-start)
+                         (get-text-property pos 'misete-gt-end))))
+
+(defun misete-gt-reader--shift-times (ms)
+  "Add MS milliseconds to every time in the buffer, in place.
+The characters' times, the sentences' times and the start times shown
+change; the text, point and the player do not."
+  (with-silent-modifications
+    (dolist (run (misete-gt-reader--time-runs))
+      (put-text-property (nth 0 run) (nth 1 run) 'misete-gt-start (+ (nth 2 run) ms))
+      (put-text-property (nth 0 run) (nth 1 run) 'misete-gt-end (+ (nth 3 run) ms))))
+  (setq misete-gt-reader--sentence-times
+        (vconcat (mapcar (lambda (entry) (cons (+ (car entry) ms) (cdr entry)))
+                         misete-gt-reader--sentence-times))
+        misete-gt-reader--follow-from nil)
+  (misete-gt-reader--show-times))
+
+(defun misete-gt-reader--check-subtitles ()
+  "Signal a `user-error' unless the buffer's transcript is read from subtitles."
+  (unless misete-gt-reader--cue-timed
+    (user-error "This transcript's times come from its audio; only subtitles are moved")))
+
+(defun misete-gt-reader--move-subtitles (ms)
+  "Move the buffer's subtitles MS milliseconds later (earlier if negative).
+Add MS to the offset of the video's subtitles, kept in the source
+record, and re-time the buffer in place."
+  (let ((offset (+ (misete-gt-video-subtitle-offset misete-gt-reader-id) ms)))
+    (misete-gt-subtitles-set-offset misete-gt-reader-id offset)
+    (misete-gt-reader--shift-times ms)
+    (setq misete-gt-reader--sources (misete-gt-reader--sources-key misete-gt-reader-id))
+    (message "misete-gt: subtitles moved %+.2f s; their offset is now %+.2f s"
+             (/ ms 1000.0) (/ offset 1000.0))))
+
+(defun misete-gt-adjust-subtitles (seconds)
+  "Move the subtitles SECONDS later, or earlier if SECONDS is negative.
+Interactively SECONDS is read, as a number that may have decimals:
+-0.3 moves every line 0.3 seconds earlier, 0.5 half a second later.
+For small corrections after `misete-gt-sync-subtitles'."
+  (interactive (progn (misete-gt-reader--check-subtitles)
+                      (list (read-number "Move subtitles by seconds (- earlier, + later): "))))
+  (misete-gt-reader--check-subtitles)
+  (misete-gt-reader--move-subtitles (round (* 1000 seconds))))
+
+(defun misete-gt-sync-subtitles ()
+  "Make the line at point start where the video is now.
+The difference becomes the offset of the subtitles: every line moves by
+it.  Pause the video where the line begins and press this, or press it
+when the line is heard to begin.  The offset is kept in the source
+record (the subtitle file is not changed); syncing again replaces it.
+Only a transcript read from subtitles is synchronized: a transcript's
+times come from its audio."
+  (interactive)
+  (misete-gt-reader--check-subtitles)
+  (let* ((sentence (or (misete-gt-reader-range 'misete-gt-sentence) (user-error "No line here")))
+         (start (car (misete-gt-reader-range-time sentence)))
+         (position (or (misete-gt-player-position (misete-gt-reader--player))
+                       (user-error "The player has no position yet: play the video first"))))
+    (misete-gt-reader--move-subtitles (- (round (* 1000 position)) start))))
 
 (defun misete-gt-toggle-times ()
   "Show or hide the sentences' start times in this buffer."

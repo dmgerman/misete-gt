@@ -45,6 +45,9 @@ starts.")
 (cl-defgeneric misete-gt-player-paused-p (player)
   "Return non-nil if PLAYER is paused, as last reported.")
 
+(cl-defgeneric misete-gt-player-position (player)
+  "Return PLAYER's playback position now, in seconds, or nil if it has none.")
+
 (cl-defgeneric misete-gt-player-set-on-position (player function)
   "Call FUNCTION with each playback position PLAYER reports.
 FUNCTION nil stops the calls.")
@@ -88,6 +91,10 @@ FUNCTION nil stops the calls.")
 (cl-defmethod misete-gt-player-paused-p ((player misete-gt-mpv))
   "Return non-nil if PLAYER's mpv is paused."
   (misete-gt-mpv-paused-p player))
+
+(cl-defmethod misete-gt-player-position ((player misete-gt-mpv))
+  "Return the position PLAYER's mpv last reported."
+  (misete-gt-mpv-position player))
 
 (cl-defmethod misete-gt-player-set-on-position ((player misete-gt-mpv) function)
   "Call FUNCTION with each position PLAYER's mpv reports."

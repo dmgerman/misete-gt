@@ -199,7 +199,9 @@ has none or `misete-gt-prefer-subtitles' is non-nil, a transcript of
 its subtitles, timed by cue."
   (let ((subtitles (misete-gt-video-subtitle-file id)))
     (if (and subtitles (or misete-gt-prefer-subtitles (not (misete-gt-transcribed-p id))))
-        (misete-gt-subtitles-transcript (misete-gt-subtitles-read subtitles))
+        (misete-gt-subtitles-transcript
+         (misete-gt-subtitles-shift (misete-gt-subtitles-read subtitles)
+                                    (misete-gt-video-subtitle-offset id)))
       (misete-gt-transcript-read
        (misete-gt-transcript-file id)
        (alist-get 'text (misete-gt-read-json-file (misete-gt-punctuation-file id)))))))

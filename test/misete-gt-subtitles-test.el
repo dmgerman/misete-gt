@@ -100,6 +100,73 @@
     (misete-gt-test-with-subtitled t
       (should misete-gt-reader--cue-timed))))
 
+;;;; Timing corrections
+
+(defun misete-gt-test--line-start (text)
+  "Return the start time, in ms, of the line holding TEXT in the reader."
+  (save-excursion
+    (goto-char (point-min))
+    (search-forward text)
+    (car (misete-gt-reader-range-time (misete-gt-reader-range 'misete-gt-sentence)))))
+
+(ert-deftest misete-gt-test-subtitles-shift ()
+  "Shifting moves every cue, even below 0, and can be undone."
+  (let* ((cues (misete-gt-subtitles-read (misete-gt-test-fixture "subtitles.srt")))
+         (shifted (misete-gt-subtitles-shift cues -1500)))
+    (should (equal (mapcar (lambda (c) (plist-get c :start)) shifted) '(-500 1500 4500)))
+    (should (equal (misete-gt-subtitles-shift shifted 1500) cues))
+    (should (equal (plist-get (car cues) :start) 1000))))
+
+(ert-deftest misete-gt-test-sync-subtitles ()
+  "S makes the line at point start at the video's position; the offset is kept."
+  (misete-gt-test-with-subtitled nil
+    (let ((position 7.5))
+      (cl-letf (((symbol-function 'misete-gt-reader--player) (lambda () 'player))
+                ((symbol-function 'misete-gt-player-position) (lambda (_) position)))
+        (goto-char (point-min))
+        (search-forward "いい天気")
+        (let ((text (buffer-string)) (line (line-number-at-pos)))
+          ;; The third cue starts at 6.0 s; the video is at 7.5 s.
+          (misete-gt-sync-subtitles)
+          (should (equal (misete-gt-test--line-start "いい天気") 7500))
+          (should (equal (misete-gt-test--line-start "山田さん") 4500))
+          (should (equal (misete-gt-video-subtitle-offset "v1") 1500))
+          (should (equal (buffer-string) text))
+          (should (= (line-number-at-pos) line))
+          (should (equal (car (aref misete-gt-reader--sentence-times 2)) 7500))
+          (should (equal (car (misete-gt-test--time-prefixes)) "[00:02.50] "))
+          ;; Syncing another line replaces the offset: the second cue,
+          ;; now at 4.5 s, is heard at 4.0 s.
+          (setq position 4.0)
+          (goto-char (point-min))
+          (search-forward "山田さん")
+          (misete-gt-sync-subtitles)
+          (should (equal (misete-gt-video-subtitle-offset "v1") 1000))
+          (should (equal (misete-gt-test--line-start "いい天気") 7000)))))
+    ;; Opened again, the transcript is read with the offset.
+    (should (equal (aref (misete-gt-transcript-start (misete-gt-video-transcript "v1")) 0) 2000))))
+
+(ert-deftest misete-gt-test-adjust-subtitles ()
+  "@ moves the subtitles by seconds: negative earlier, positive later."
+  (misete-gt-test-with-subtitled nil
+    (goto-char (point-min))
+    (search-forward "山田さん")
+    (cl-letf (((symbol-function 'read-number) (lambda (&rest _) -0.25)))
+      (call-interactively #'misete-gt-adjust-subtitles))
+    (should (equal (misete-gt-test--line-start "山田さん") 2750))
+    (should (equal (misete-gt-video-subtitle-offset "v1") -250))
+    (misete-gt-adjust-subtitles 1.5)
+    (should (equal (misete-gt-test--line-start "山田さん") 4250))
+    (should (equal (misete-gt-video-subtitle-offset "v1") 1250)))
+  (should (eq (keymap-lookup misete-gt-reader-mode-map "@") #'misete-gt-adjust-subtitles)))
+
+(ert-deftest misete-gt-test-sync-only-subtitles ()
+  "A transcript from speech recognition is not synchronized."
+  (misete-gt-test-with-subtitled t
+    (should-error (misete-gt-sync-subtitles) :type 'user-error)
+    (should-error (misete-gt-adjust-subtitles 0.5) :type 'user-error))
+  (should (eq (keymap-lookup misete-gt-reader-mode-map "S") #'misete-gt-sync-subtitles)))
+
 ;;;; Subtitles the user provides
 
 (defun misete-gt-test--subtitle-file (coding &optional text name)

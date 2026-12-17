@@ -354,6 +354,40 @@ without waiting for them: =C-u M-x misete-gt-add-prime-browser-tab= (or
 the Netflix command) adds it, and =M-x misete-gt-add-subtitles= adds
 the file.
 
+** Synchronizing subtitles with the video
+
+Subtitles made for another release of a video (another site, another
+edit) often start earlier or later than its sound.  =S= in the
+transcript fixes that: it makes the line at point start where the
+video is now, and moves every other line by the same amount.  Either
+pause the video where the line begins and press =S=, which is exact,
+or press =S= when you hear the line begin, which includes the time you
+take to press it.  Press it again on another line to correct the
+amount.
+
+=@= makes a small correction: it asks for a number of seconds, which
+may have decimals, and moves every line by it: =-0.3= moves the
+subtitles 0.3 seconds earlier, =0.5= half a second later.
+
+An offset moves every line by the same amount, so it can only make
+subtitles exact if they were timed for the same edit of the video.
+Subtitles timed for another release are often off by different amounts
+on different lines, by a few tenths of a second, because they were
+timed by hand, or against a version with scenes cut or lengthened.
+That is a property of the subtitle file, not something the offset can
+correct: after =S= and =@=, some lines still start or end a little
+early or late.  For example, the Japanese subtitles of a Netflix
+release of /GHOST IN THE SHELL/ played with Prime Video's version need
+an offset of about 18.6 seconds, and after it some lines are still
+not exactly aligned with the sound.
+
+The amount is kept in the source record, as the =offset= (in
+milliseconds) of the subtitle file's entry, and is applied whenever
+the transcript is read from that file; the file itself is not changed.
+The transcript is re-timed in place, so playing goes on.  Only a
+transcript read from subtitles is synchronized: a transcript made by
+speech recognition has the times of the video's own sound.
+
 * Reading a transcript and playing it
 
 =M-x misete-gt-open= asks for a transcribed video (or one with
@@ -401,6 +435,8 @@ they include hundredths of a second.
 | =W=   | =misete-gt-toggle-follow-words= | highlight the word heard: on or off    |
 | =F=   | =misete-gt-toggle-follow-point= | point follows the audio: on or off     |
 | =#=   | =misete-gt-toggle-times=      | show or hide the start times             |
+| =S=   | =misete-gt-sync-subtitles=    | make the line at point start where the video is |
+| =@=   | =misete-gt-adjust-subtitles=  | move the subtitles a number of seconds   |
 | =d=, =RET= | =misete-gt-define=       | show the definition of the word at point |
 | =t=   | =misete-gt-translate=         | translate the sentence at point          |
 | =c=   | =misete-gt-translate-clear=   | remove the translations                  |

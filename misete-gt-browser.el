@@ -1054,6 +1054,11 @@ ON-STOP is as in `misete-gt-player-play'."
   "Return non-nil if PLAYER's video is paused, as last read."
   (misete-gt-browser-player--get player :paused))
 
+(cl-defmethod misete-gt-player-position ((player misete-gt-browser-player))
+  "Return the position of PLAYER's video, read from its page now."
+  (misete-gt-browser-player--run player "state")
+  (misete-gt-browser-player--get player :position))
+
 (cl-defmethod misete-gt-player-set-on-position ((player misete-gt-browser-player) function)
   "Call FUNCTION with each position read from PLAYER's page."
   (misete-gt-browser-player--put player :on-position function))

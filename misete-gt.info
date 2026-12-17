@@ -53,6 +53,10 @@ play any sentence or word of it.  The first language is Japanese.
 
 -- The Detailed Node Listing --
 
+Adding a subtitle file
+
+* Synchronizing subtitles with the video::
+
 Reading a transcript and playing it
 
 * Following the video::
@@ -427,6 +431,47 @@ added without waiting for them: ‘C-u M-x
 misete-gt-add-prime-browser-tab’ (or the Netflix command) adds it, and
 ‘M-x misete-gt-add-subtitles’ adds the file.
 
+* Menu:
+
+* Synchronizing subtitles with the video::
+
+
+File: misete-gt.info,  Node: Synchronizing subtitles with the video,  Up: Adding a subtitle file
+
+Synchronizing subtitles with the video
+======================================
+
+Subtitles made for another release of a video (another site, another
+edit) often start earlier or later than its sound.  ‘S’ in the
+transcript fixes that: it makes the line at point start where the video
+is now, and moves every other line by the same amount.  Either pause the
+video where the line begins and press ‘S’, which is exact, or press ‘S’
+when you hear the line begin, which includes the time you take to press
+it.  Press it again on another line to correct the amount.
+
+   ‘@’ makes a small correction: it asks for a number of seconds, which
+may have decimals, and moves every line by it: ‘-0.3’ moves the
+subtitles 0.3 seconds earlier, ‘0.5’ half a second later.
+
+   An offset moves every line by the same amount, so it can only make
+subtitles exact if they were timed for the same edit of the video.
+Subtitles timed for another release are often off by different amounts
+on different lines, by a few tenths of a second, because they were timed
+by hand, or against a version with scenes cut or lengthened.  That is a
+property of the subtitle file, not something the offset can correct:
+after ‘S’ and ‘@’, some lines still start or end a little early or late.
+For example, the Japanese subtitles of a Netflix release of _GHOST IN
+THE SHELL_ played with Prime Video's version need an offset of about
+18.6 seconds, and after it some lines are still not exactly aligned with
+the sound.
+
+   The amount is kept in the source record, as the ‘offset’ (in
+milliseconds) of the subtitle file's entry, and is applied whenever the
+transcript is read from that file; the file itself is not changed.  The
+transcript is re-timed in place, so playing goes on.  Only a transcript
+read from subtitles is synchronized: a transcript made by speech
+recognition has the times of the video's own sound.
+
 
 File: misete-gt.info,  Node: Reading a transcript and playing it,  Next: Progress and errors,  Prev: Adding a subtitle file,  Up: Top
 
@@ -478,6 +523,8 @@ Key          Command                           Effect
 ‘W’          ‘misete-gt-toggle-follow-words’   highlight the word heard: on or off
 ‘F’          ‘misete-gt-toggle-follow-point’   point follows the audio: on or off
 ‘#’          ‘misete-gt-toggle-times’          show or hide the start times
+‘S’          ‘misete-gt-sync-subtitles’        make the line at point start where the video is
+‘@’          ‘misete-gt-adjust-subtitles’      move the subtitles a number of seconds
 ‘d’, ‘RET’   ‘misete-gt-define’                show the definition of the word at point
 ‘t’          ‘misete-gt-translate’             translate the sentence at point
 ‘c’          ‘misete-gt-translate-clear’       remove the translations
@@ -749,24 +796,25 @@ these environment variables are set, and is skipped otherwise:
 
 Tag Table:
 Node: Top192
-Node: Requirements1930
-Node: Installation3863
-Node: The media library4647
-Node: Adding a video from YouTube6164
-Node: Adding a local video7074
-Node: Adding a video that plays in the browser8298
-Node: Transcribing a video13518
-Node: Restoring the punctuation15039
-Node: Reading a video from its subtitles16449
-Node: Adding a subtitle file18642
-Node: Reading a transcript and playing it20118
-Node: Following the video25117
-Node: Playing a video in the browser26898
-Node: Annotations28949
-Node: Words30779
-Node: Progress and errors32567
-Node: Configuration33599
-Node: Running the tests37432
+Node: Requirements1998
+Node: Installation3931
+Node: The media library4715
+Node: Adding a video from YouTube6232
+Node: Adding a local video7142
+Node: Adding a video that plays in the browser8366
+Node: Transcribing a video13586
+Node: Restoring the punctuation15107
+Node: Reading a video from its subtitles16517
+Node: Adding a subtitle file18710
+Node: Synchronizing subtitles with the video20239
+Node: Reading a transcript and playing it22247
+Node: Following the video27443
+Node: Playing a video in the browser29224
+Node: Annotations31275
+Node: Words33105
+Node: Progress and errors34893
+Node: Configuration35925
+Node: Running the tests39758
 
 End Tag Table
 
