@@ -128,13 +128,20 @@ Used to find the sentence being played from the playback position.")
   "b" #'misete-gt-previous-phrase
   "SPC" #'misete-gt-play-toggle
   "S-SPC" #'misete-gt-play-sentence
+  "S-<return>" #'misete-gt-play-sentence
   "." #'misete-gt-play-phrase
+  "w" #'misete-gt-play-word
+  "r" #'misete-gt-replay
+  ;; Same keys and commands as yomikun-gt's minor mode (in the author's
+  ;; configuration for t and c), so its mode can be on in this buffer
+  ;; without a key meaning two things.
+  "d" #'misete-gt-define
   "RET" #'misete-gt-define
   "t" #'misete-gt-translate
   "c" #'misete-gt-translate-clear
-  "w" #'misete-gt-play-word
-  "r" #'misete-gt-replay
-  "s" #'misete-gt-stop)
+  ;; special-mode's revert-buffer would rebuild the buffer; g is
+  ;; yomikun-gt's in the author's configuration.
+  "g" #'undefined)
 
 (define-derived-mode misete-gt-reader-mode special-mode "Misete"
   "Mode of a buffer showing the transcript of a video.

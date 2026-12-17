@@ -208,14 +208,14 @@ longer.  A short sentence is one phrase.
 | =f=   | =misete-gt-next-phrase=       | move to the start of the next phrase     |
 | =b=   | =misete-gt-previous-phrase=   | move to the start of the previous one    |
 | =SPC= | =misete-gt-play-toggle=       | play on from the sentence at point, or pause |
-| =S-SPC= | =misete-gt-play-sentence=   | play the sentence at point and stop      |
+| =S-RET= | =misete-gt-play-sentence=   | play the sentence at point and stop      |
+| =S-SPC= | =misete-gt-play-sentence=   | the same                                 |
 | =.=   | =misete-gt-play-phrase=       | play the phrase at point                 |
 | =w=   | =misete-gt-play-word=         | play the word at point                   |
 | =r=   | =misete-gt-replay=            | play the last sentence, phrase or word again |
-| =RET= | =misete-gt-define=            | show the definition of the word at point |
+| =d=, =RET= | =misete-gt-define=       | show the definition of the word at point |
 | =t=   | =misete-gt-translate=         | translate the sentence at point          |
 | =c=   | =misete-gt-translate-clear=   | remove the translations                  |
-| =s=   | =misete-gt-stop=              | stop playing                             |
 | =q=   | =quit-window=                 | close the window                         |
 
 The first time something is played, misete-gt starts mpv on the video,
@@ -257,9 +257,10 @@ leaves alone (in Latin letters, for example "iPad") is the word around
 point.  yomikun-gt only adds text properties and overlays, so the text
 and its times are not changed.
 
-=RET= shows the definition of the word at point, and =t= translates the
-sentence at point, with the same commands as yomikun-gt's minor mode
-in the author's configuration: =yomikun-gt-dict-define-at-point= and
+=d= or =RET= shows the definition of the word at point, and =t=
+translates the sentence at point, with the same keys and commands as
+yomikun-gt's minor mode in the author's configuration:
+=yomikun-gt-dict-define-at-point= and
 =immersive-translate-paragraph= ([[https://github.com/Elilif/emacs-immersive-translate][immersive-translate]]), which shows the
 translation after the sentence without changing the text; =c= removes
 the translations.  Other commands can be set in

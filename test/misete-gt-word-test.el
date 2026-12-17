@@ -80,7 +80,7 @@ RUNS is a list of (RUN-TEXT FROM TO).  yomikun-gt is not used."
            (misete-gt-define-command (lambda () (interactive) (push 'define called)))
            (misete-gt-translate-command (lambda () (interactive) (push 'translate called)))
            (misete-gt-translate-clear-command (lambda () (interactive) (push 'clear called))))
-      (should (eq (keymap-lookup misete-gt-reader-mode-map "RET") #'misete-gt-define))
+      (should (eq (keymap-lookup misete-gt-reader-mode-map "d") #'misete-gt-define))
       (should (eq (keymap-lookup misete-gt-reader-mode-map "t") #'misete-gt-translate))
       (should (eq (keymap-lookup misete-gt-reader-mode-map "c") #'misete-gt-translate-clear))
       (should (eq (keymap-lookup misete-gt-reader-mode-map ".") #'misete-gt-play-phrase))
@@ -90,6 +90,37 @@ RUNS is a list of (RUN-TEXT FROM TO).  yomikun-gt is not used."
       (should (equal called '(clear translate define))))
     (let ((misete-gt-define-command 'misete-gt-no-such-command))
       (should-error (misete-gt-define) :type 'user-error))))
+
+(ert-deftest misete-gt-test-reader-key-layout ()
+  "The reader moves and plays; RET defines; S-RET plays the sentence; s and g do nothing."
+  (should (eq (keymap-lookup misete-gt-reader-mode-map "RET") #'misete-gt-define))
+  (should (eq (keymap-lookup misete-gt-reader-mode-map "S-<return>") #'misete-gt-play-sentence))
+  (should (eq (keymap-lookup misete-gt-reader-mode-map "n") #'misete-gt-next-sentence))
+  (should (eq (keymap-lookup misete-gt-reader-mode-map "p") #'misete-gt-previous-sentence))
+  (should-not (keymap-lookup misete-gt-reader-mode-map "s"))
+  (should (eq (keymap-lookup misete-gt-reader-mode-map "g") #'undefined)))
+
+(defvar yomikun-gt-minor-map)
+
+(ert-deftest misete-gt-test-keys-do-not-overlap-yomikun ()
+  "No key means one thing in the reader and another in yomikun-gt's mode.
+Keys bound in both must call the same command, or the reader's command
+that calls it (definition and translation)."
+  (misete-gt-test--yomikun-setup)
+  (let ((same '((misete-gt-define . yomikun-gt-dict-define-at-point)
+                (misete-gt-translate . immersive-translate-paragraph)
+                (misete-gt-translate-clear . immersive-translate-clear)))
+        (clashes nil))
+    (map-keymap
+     (lambda (event yomikun-command)
+       (let* ((key (key-description (vector event)))
+              (reader-command (keymap-lookup misete-gt-reader-mode-map key)))
+         (when (and reader-command (commandp reader-command)
+                    (not (eq reader-command yomikun-command))
+                    (not (eq (alist-get reader-command same) yomikun-command)))
+           (push (list key reader-command yomikun-command) clashes))))
+     yomikun-gt-minor-map)
+    (should-not clashes)))
 
 (ert-deftest misete-gt-test-word-range-none ()
   "On an empty line there is no word."
