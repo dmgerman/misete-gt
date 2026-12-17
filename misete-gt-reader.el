@@ -237,7 +237,11 @@ number as text properties.  Return the vector of the sentences as
 Its punctuated text is shown if it has one (see `misete-gt-punctuate')."
   (interactive (list (misete-gt-read-library-id "Open: ")))
   (unless (misete-gt-video-has-transcript-p id)
-    (user-error "%s has no transcript or subtitles: transcribe it first (M-x misete-gt-transcribe)" id))
+    (if (equal (alist-get 'kind (misete-gt-read-source id)) "browser")
+        (user-error "%s has no subtitles yet: play it in the browser (or reload its page) \
+with %s subtitles on; see *Warnings* if they do not arrive"
+                    id (car misete-gt-subtitle-languages))
+      (user-error "%s has no transcript or subtitles: transcribe it first (M-x misete-gt-transcribe)" id)))
   (let ((buffer (get-buffer-create
                  (format "*misete-gt: %s*"
                          (or (alist-get 'title (misete-gt-read-source id)) id)))))
@@ -486,6 +490,9 @@ visible."
 (defun misete-gt-reader--player ()
   "Return the buffer's player, starting mpv on the video if needed."
   (unless (misete-gt-mpv-live-p misete-gt-reader--player)
+    (unless (alist-get 'video (misete-gt-read-source misete-gt-reader-id))
+      (user-error "%s plays in the browser, which misete-gt cannot control yet"
+                  misete-gt-reader-id))
     (misete-gt-reader--quit-player)
     (setq misete-gt-reader--player
           (misete-gt-mpv-start

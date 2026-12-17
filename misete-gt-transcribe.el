@@ -104,6 +104,8 @@ message if something fails."
   (interactive (list (misete-gt-read-library-id "Transcribe: ") current-prefix-arg))
   (unless (misete-gt-in-library-p id)
     (user-error "Not in the library: %s" id))
+  (unless (alist-get 'video (misete-gt-read-source id))
+    (user-error "%s has no video file: it plays in the browser" id))
   (unless misete-gt-crispasr-model
     (user-error "Set `misete-gt-crispasr-model' to the Cohere Transcribe 2 model file"))
   (unless (file-exists-p (expand-file-name misete-gt-crispasr-model))

@@ -26,6 +26,9 @@
 ;; - `misete-gt-add-file' copies a local video into the library, with
 ;;   its metadata (from ffprobe) and its subtitles: subtitle files next
 ;;   to it, and text subtitle streams inside it.
+;; - `misete-gt-add-netflix-browser-tab' adds the Netflix video playing
+;;   in the browser's active tab, without its video file, and saves the
+;;   subtitles the page fetches (through browser-gt).
 ;;
 ;; Both run in the background.  Each video gets a directory under
 ;; `misete-gt-media-directory' with a source record, source.json.
@@ -37,6 +40,7 @@
 (require 'misete-gt-process)
 (require 'misete-gt-transcribe)
 (require 'misete-gt-reader)
+(require 'misete-gt-browser)
 
 (defcustom misete-gt-hash-command '("shasum" "-a" "256")
   "Command printing the SHA-256 hash of the file given as its last argument.

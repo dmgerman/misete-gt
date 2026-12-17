@@ -26,6 +26,7 @@ trailers.  Approval to commit is not approval to push.
 ```
 misete-gt/
 ├── misete-gt.el           # Entry point: commands (add-youtube, add-file)
+├── misete-gt-browser.el   # Videos in the browser: site adapters (Netflix), add the tab, capture subtitles
 ├── misete-gt-reader.el    # Transcript buffer: sentences, phrases, play (misete-gt-open)
 ├── misete-gt-annotate.el  # Annotations in the sidecar ID.annotations.org; shown as overlays
 ├── misete-gt-mpv.el       # mpv over its IPC socket: play a range, stop
@@ -48,7 +49,8 @@ misete-gt/
 Each file requires only the files above it in the list below:
 `misete-gt-library` ← `misete-gt-process` ← `misete-gt-transcribe` ←
 `misete-gt-transcript` ← `misete-gt-subtitles` ← `misete-gt-punctuate` ←
-`misete-gt-mpv` ← `misete-gt-annotate` ← `misete-gt-reader` ← `misete-gt`
+`misete-gt-mpv` ← `misete-gt-annotate` ← `misete-gt-reader` ←
+`misete-gt-browser` ← `misete-gt`
 (`misete-gt-annotate` declares the reader functions it calls).  gptel is optional: only
 `misete-gt-punctuate-with-gptel` needs it.
 
@@ -74,6 +76,13 @@ Each file requires only the files above it in the list below:
   (`misete-gt-transcript-cue-timed`): each cue is a sentence and a
   phrase, words have no times, so word play and word following are
   off.  Furigana (TTML ruby text) never enters the text.
+- Sites (Netflix) are known only to misete-gt (`misete-gt-browser-sites`);
+  browser-gt offers generic request observers.  browser-gt is optional:
+  only misete-gt-browser's commands need it (`ext:browser-gt` declares).
+- Be defensive against the sites (bead memory
+  `misete-gt-defensive-sites`): check every assumption about a site and
+  report a mismatch with `display-warning`; never fail silently; test
+  the failure paths.
 - Restored punctuation may only add or remove characters matching
   `misete-gt-transcript-untimed-regexp`; anything else is rejected,
   so the per-character times stay valid.

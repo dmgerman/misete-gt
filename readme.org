@@ -127,6 +127,70 @@ library, and a title.  In the background, it:
 
 A video does not need subtitles.
 
+* Adding a video that plays in the browser
+
+Some videos can be watched only in a Web browser: Netflix's videos are
+protected and cannot be downloaded.  misete-gt can add such a video to
+the library without its video file, with its subtitles, so that its
+subtitles can be read in Emacs (see [[*Reading a video from its
+subtitles][Reading a video from its subtitles]]).  This needs
+[[https://github.com/dmgerman/browser-gt][browser-gt]], connected to the browser, in a version with request
+observers.  Netflix is the only site for now.
+
+To add a Netflix episode:
+
+1. Open the episode in the browser, so that its tab is the active tab.
+2. Run =M-x misete-gt-add-netflix-browser-tab=, and confirm or change
+   the title.  The default is read from Netflix's page: the show, the
+   season and episode numbers, and the episode's title, as in
+   =DEATH NOTE -デスノート- S1E1 STORY.01「新生」=.  These and the
+   episode's length are also kept in the source record.  The library
+   entry is written at once; its id is =netflix-= followed by
+   Netflix's number of the episode (the number after =/watch/= in its
+   URL).
+3. The page fetches its subtitle file when the episode starts, so
+   misete-gt makes it fetch the file again.  If Japanese subtitles
+   are selected in Netflix's player, misete-gt reloads the page
+   (unless =misete-gt-browser-reload= is =nil=), and pauses the
+   video when it starts playing again (it checks once a second for
+   =misete-gt-browser-pause-seconds=, 30).  The reload needs
+   browser-gt's consent on the tab for longer than one script (*Allow
+   1 hour* or *Allow this tab*); without it, a warning asks you to
+   reload the page yourself.  If subtitles are off
+   or in another language, it does not reload, and asks you to choose
+   Japanese subtitles in the player, which makes the page fetch them.
+
+browser-gt reports to misete-gt the requests of that tab that match
+Netflix's subtitle requests (the requests' addresses and types, not
+their contents); misete-gt fetches the reported file itself.  When the
+file holds subtitles in a language of =misete-gt-subtitle-languages=,
+misete-gt writes it as =ID.ja.ttml= in the video's directory, adds it
+to the source record, and stops watching the tab.  The video itself is
+never downloaded.
+
+Reading the title and the selected subtitles runs a script in the page, so browser-gt asks for
+consent on the tab the first time (see browser-gt's per-tab consent).
+If the title cannot be read, a warning says what was missing, and the
+default is the tab's title (which is only "Netflix"); if the selected
+subtitles cannot be read, a warning says so and the page is reloaded.
+
+Anything else is shown as a warning in the =*Warnings*= buffer, because
+it can mean that Netflix changed how it serves subtitles:
+
+- subtitles in another language (choose Japanese in the player);
+- a file that is not subtitles misete-gt can read;
+- a subtitle request that failed;
+- no subtitles after =misete-gt-browser-capture-minutes= minutes (10):
+  misete-gt stops watching the tab, and the warning says whether any
+  request matched at all.
+
+Each request seen is listed in =capture.log= in the video's directory
+(its address without the query, which is a signature that expires).
+
+A video added from the browser cannot be transcribed, because there is
+no video file, and misete-gt cannot play it yet: the play keys show a
+message.
+
 * Transcribing a video
 
 =M-x misete-gt-transcribe= asks for a video in the library (the list
@@ -412,6 +476,9 @@ fails:
 | =misete-gt-play-padding-after= | =-30=                            | milliseconds played after a range        |
 | =misete-gt-prefer-subtitles=   | =nil=                            | read subtitles even when transcribed     |
 | =misete-gt-subtitles-hide-descriptions= | =nil=                   | leave out cues describing sounds         |
+| =misete-gt-browser-reload=     | =t=                              | reload a browser video's page to fetch its subtitles |
+| =misete-gt-browser-pause-seconds= | =30=                         | seconds to wait to pause a reloaded video |
+| =misete-gt-browser-capture-minutes= | =10=                        | minutes to wait for a browser video's subtitles |
 | =misete-gt-use-yomikun=        | =t=                              | split transcripts into words with yomikun-gt |
 | =misete-gt-mpv-program=        | ="mpv"=                          | the mpv program                          |
 | =misete-gt-mpv-arguments=      | =("--force-window=yes")=         | extra arguments for mpv                  |
