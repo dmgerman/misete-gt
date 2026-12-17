@@ -214,6 +214,7 @@ longer.  A short sentence is one phrase.
 | =w=   | =misete-gt-play-word=         | play the word at point                   |
 | =r=   | =misete-gt-replay=            | play the last sentence, phrase or word again |
 | =W=   | =misete-gt-toggle-follow-words= | highlight the word heard: on or off    |
+| =F=   | =misete-gt-toggle-follow-point= | point follows the audio: on or off     |
 | =d=, =RET= | =misete-gt-define=       | show the definition of the word at point |
 | =t=   | =misete-gt-translate=         | translate the sentence at point          |
 | =c=   | =misete-gt-translate-clear=   | remove the translations                  |
@@ -245,12 +246,19 @@ of a sentence.
 While the video plays, whether =SPC= started it or the controls of the
 mpv window, the sentence being played is highlighted (face
 =misete-gt-current=), and so is the word being heard inside it (face
-=misete-gt-current-word=), and kept in view: point moves only when
-that sentence would leave the window.  During a silence the last
-sentence played stays highlighted.  =W= turns the word highlight on or
-off (=misete-gt-follow-words=, on by default).  This works with the
-mpv misete-gt started for the buffer, not with a video opened in
-another player.
+=misete-gt-current-word=), and point moves to that word.  During a
+silence the last sentence played stays highlighted.  =W= turns the
+word highlight on or off (=misete-gt-follow-words=), and =F= turns
+point following on or off (=misete-gt-follow-point=); with it off,
+point moves only when the sentence would leave the window, so you can
+read elsewhere while the video plays.  Both are on by default.  This
+works with the mpv misete-gt started for the buffer, not with a video
+opened in another player.
+
+Because point follows the audio, yomikun-gt's auto-help (a quick
+definition whenever point lands on an unknown word) would pop up for
+every unknown word heard, so the reader turns it off in transcripts;
+=A= turns it back on in one buffer.
 
 ** Words
 

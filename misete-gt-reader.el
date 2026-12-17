@@ -25,7 +25,8 @@
 ;; its last character's end, highlighted while it plays.  SPC plays on
 ;; without stopping, and while the video plays, whoever started it, the
 ;; sentence being played is highlighted and kept in view, and so is the
-;; word being heard inside it (`misete-gt-follow-words').
+;; word being heard inside it (`misete-gt-follow-words'); point follows
+;; the word being heard (`misete-gt-follow-point').
 ;;
 ;; When yomikun-gt is installed, `yomikun-gt-minor-mode' is turned on
 ;; in the buffer, so everything yomikun-gt offers is available as it
@@ -68,6 +69,7 @@ commands."
   :group 'misete-gt)
 
 (declare-function yomikun-gt-minor-mode "ext:yomikun-gt")
+(defvar yomikun-gt-auto-help)
 
 (defcustom misete-gt-define-command 'yomikun-gt-dict-define-at-point
   "Command that shows the definition of the word at point.
@@ -129,6 +131,15 @@ transcribed again or its punctuation restored.")
 (defvar-local misete-gt-reader--current nil
   "Overlay on the sentence being followed, or nil.")
 
+(defcustom misete-gt-follow-point t
+  "Non-nil means move point to the word being heard while the video plays.
+To the start of the sentence when no word is highlighted.  When nil,
+point moves only to keep the sentence being played in view.  The
+command `misete-gt-toggle-follow-point' turns this on or off in one
+buffer."
+  :type 'boolean
+  :group 'misete-gt)
+
 (defvar-local misete-gt-reader--current-word nil
   "Overlay on the word being heard, or nil.")
 
@@ -157,6 +168,7 @@ Used to find the sentence being played from the playback position.")
   "w" #'misete-gt-play-word
   "r" #'misete-gt-replay
   "W" #'misete-gt-toggle-follow-words
+  "F" #'misete-gt-toggle-follow-point
   ;; Same keys and commands as yomikun-gt's minor mode (in the author's
   ;; configuration for t and c), so its mode can be on in this buffer
   ;; without a key meaning two things.
@@ -250,9 +262,13 @@ Its punctuated text is shown if it has one (see `misete-gt-punctuate')."
 (defun misete-gt-reader--yomikun ()
   "Turn on `yomikun-gt-minor-mode', if it is used and installed.
 The mode parses the buffer, finds compounds and brings yomikun-gt's
-keys.  A failure (MeCab not configured, for example) is reported, and
-the buffer stays usable without words."
+keys.  Its auto-help, a quick definition whenever point lands on an
+unknown word, is turned off: point follows the audio here and would
+land on every unknown word heard (A turns it back on).  A failure
+\(MeCab not configured, for example) is reported, and the buffer stays
+usable without words."
   (when (and misete-gt-use-yomikun (require 'yomikun-gt nil t))
+    (setq-local yomikun-gt-auto-help nil)
     (condition-case err
         (yomikun-gt-minor-mode 1)
       (error (message "misete-gt: yomikun-gt could not process the transcript: %s"
@@ -381,7 +397,8 @@ end: in a gap between words there is none."
           (cddr word))))))
 
 (defun misete-gt-reader--follow-word (ms)
-  "Highlight the word being heard at MS milliseconds, or none in a gap."
+  "Highlight the word being heard at MS milliseconds, or none in a gap.
+Return its (BEG . END), or nil."
   (let ((range (and misete-gt-follow-words (misete-gt-reader-word-at-time ms))))
     (cond ((null range)
            (when misete-gt-reader--current-word
@@ -393,7 +410,8 @@ end: in a gap between words there is none."
           ((not (and (overlay-buffer misete-gt-reader--current-word)
                      (= (overlay-start misete-gt-reader--current-word) (car range))))
            (move-overlay misete-gt-reader--current-word (car range) (cdr range)
-                         (current-buffer))))))
+                         (current-buffer))))
+    range))
 
 (defun misete-gt-toggle-follow-words ()
   "Turn highlighting the word being heard on or off in this buffer."
@@ -404,22 +422,46 @@ end: in a gap between words there is none."
       (delete-overlay misete-gt-reader--current-word)))
   (message "misete-gt: following words %s" (if misete-gt-follow-words "on" "off")))
 
+(defun misete-gt-toggle-follow-point ()
+  "Turn moving point with the audio on or off in this buffer."
+  (interactive)
+  (setq-local misete-gt-follow-point (not misete-gt-follow-point))
+  (message "misete-gt: point follows the audio %s" (if misete-gt-follow-point "on" "off")))
+
+(defun misete-gt-reader--move-point (pos)
+  "Move point to POS in every window showing the buffer."
+  (dolist (window (get-buffer-window-list (current-buffer) nil t))
+    (set-window-point window pos))
+  (goto-char pos))
+
 (defun misete-gt-reader--follow (seconds)
   "Highlight the sentence being played at SECONDS and keep it in view.
 The word being heard is highlighted too, if `misete-gt-follow-words'.
-Point moves only in a window where the sentence would not be visible."
-  (misete-gt-reader--follow-word (round (* seconds 1000)))
-  (when-let* ((range (misete-gt-reader-sentence-at-time (round (* seconds 1000)))))
-    (unless (and misete-gt-reader--current
-                 (overlay-buffer misete-gt-reader--current)
-                 (= (overlay-start misete-gt-reader--current) (car range)))
+If `misete-gt-follow-point', point moves to that word, or to the
+sentence's start when the sentence changes and no word is highlighted;
+otherwise point moves only in a window where the sentence would not be
+visible."
+  (let* ((ms (round (* seconds 1000)))
+         (word (misete-gt-reader--follow-word ms))
+         (range (misete-gt-reader-sentence-at-time ms))
+         (changed (and range
+                       (not (and misete-gt-reader--current
+                                 (overlay-buffer misete-gt-reader--current)
+                                 (= (overlay-start misete-gt-reader--current) (car range)))))))
+    (when changed
       (if (and misete-gt-reader--current (overlay-buffer misete-gt-reader--current))
           (move-overlay misete-gt-reader--current (car range) (cdr range))
         (setq misete-gt-reader--current (make-overlay (car range) (cdr range)))
-        (overlay-put misete-gt-reader--current 'face 'misete-gt-current))
-      (dolist (window (get-buffer-window-list (current-buffer) nil t))
-        (unless (pos-visible-in-window-p (car range) window)
-          (set-window-point window (car range)))))))
+        (overlay-put misete-gt-reader--current 'face 'misete-gt-current)))
+    (if misete-gt-follow-point
+        (let ((target (cond (word (car word))
+                            (changed (car range)))))
+          (when (and target (/= target (point)))
+            (misete-gt-reader--move-point target)))
+      (when changed
+        (dolist (window (get-buffer-window-list (current-buffer) nil t))
+          (unless (pos-visible-in-window-p (car range) window)
+            (set-window-point window (car range))))))))
 
 ;;;; Playing
 

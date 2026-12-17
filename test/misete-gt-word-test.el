@@ -152,6 +152,7 @@ that calls it (definition and translation)."
 (defvar yomikun-gt-db-status-file)
 (defvar yomikun-gt-db-dict-file)
 (defvar yomikun-gt-minor-mode)
+(defvar yomikun-gt-auto-help)
 (defvar yomikun-gt-db-status)
 (declare-function yomikun-gt-db-status-create "ext:yomikun-gt-db")
 (declare-function emacsql-close "ext:emacsql")
@@ -184,6 +185,8 @@ that calls it (definition and translation)."
                    (should yomikun-gt-minor-mode)
                    (should (eq (key-binding "k") 'yomikun-gt-mark-at-point-as-known))
                    (should (eq (key-binding "n") #'misete-gt-next-sentence))
+                   ;; Its auto-help is off here: point follows the audio.
+                   (should-not yomikun-gt-auto-help)
                    ;; Words are indexed for following, こんにちは at its own time.
                    (should (< 50 (length misete-gt-reader--word-times)))
                    (let ((entry (seq-find (lambda (e) (equal (buffer-substring-no-properties (car (cddr e)) (cdr (cddr e))) "こんにちは"))

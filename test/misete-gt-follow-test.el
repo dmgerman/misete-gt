@@ -199,6 +199,35 @@ If VIDEO is non-nil, the library video is a real 2-second video."
       (should (equal (funcall word-overlay) "あ"))
       (should (eq (keymap-lookup misete-gt-reader-mode-map "W") #'misete-gt-toggle-follow-words)))))
 
+(ert-deftest misete-gt-test-follow-point ()
+  "Point follows the word heard and stays put in a gap."
+  (misete-gt-test-with-two-sentences nil
+    (let ((second (+ (point-min) 5))
+          (misete-gt-follow-point t))
+      (misete-gt-test--fake-words '(1 . 2) '(2 . 3) (cons second (+ second 2)))
+      (goto-char (point-max))
+      (misete-gt-reader--follow 0.25)
+      (should (= (point) 2))
+      ;; In the gap after い the sentence does not change: point stays.
+      (misete-gt-reader--follow 0.6)
+      (should (= (point) 2))
+      (misete-gt-reader--follow 1.0)
+      (should (= (point) second)))))
+
+(ert-deftest misete-gt-test-follow-point-off ()
+  "With point following off, point stays where the user left it."
+  (misete-gt-test-with-two-sentences nil
+    (misete-gt-test--fake-words '(1 . 2) '(2 . 3))
+    ;; No window shows the buffer: in batch mode nothing counts as
+    ;; visible, which would move point to keep the sentence in view.
+    (set-window-buffer (selected-window) (get-buffer-create "*misete-gt-test-other*"))
+    (goto-char (point-max))
+    (misete-gt-toggle-follow-point)
+    (should-not misete-gt-follow-point)
+    (misete-gt-reader--follow 0.25)
+    (should (= (point) (point-max)))
+    (should (eq (keymap-lookup misete-gt-reader-mode-map "F") #'misete-gt-toggle-follow-point))))
+
 (ert-deftest misete-gt-test-rebuild-stops-player ()
   "Rebuilding a buffer whose transcript changed stops its mpv first."
   (misete-gt-test-skip-unless-programs "mpv" "ffmpeg")
