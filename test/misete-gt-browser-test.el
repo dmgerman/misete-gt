@@ -140,8 +140,7 @@ unobserve call; the observer's callback is kept as `callback' in it."
           (unwind-protect
               (with-current-buffer buffer
                 (should misete-gt-reader--cue-timed)
-                (should (string-search "（先生）山田さん" (buffer-string)))
-                (should-error (misete-gt-play-sentence) :type 'user-error))
+                (should (string-search "（先生）山田さん" (buffer-string))))
             (kill-buffer buffer)))))))
 
 (ert-deftest misete-gt-test-browser-capture-other-language ()

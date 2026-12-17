@@ -33,10 +33,13 @@
 (require 'url)
 (require 'misete-gt-library)
 (require 'misete-gt-subtitles)
+(require 'misete-gt-player)
 
 (declare-function browser-gt-request "ext:browser-gt" (name &optional payload client))
 (declare-function browser-gt-observe-requests "ext:browser-gt" (filter callback &optional client))
 (declare-function browser-gt-unobserve-requests "ext:browser-gt" (id &optional client))
+(declare-function browser-gt-request-async "ext:browser-gt" (name payload callback &optional client))
+(declare-function browser-gt-browser-tabs "ext:browser-gt" (&optional browsers))
 
 (defcustom misete-gt-browser-reload t
   "Non-nil means reload the page of a video added from the browser.
@@ -194,6 +197,37 @@ not found in the page."
       (episode-title . ,(alist-get 'episodeTitle data))
       (duration . ,(alist-get 'duration data)))))
 
+(defconst misete-gt-browser--html5-provider-js
+  "function () {
+    var video = need(document.querySelector('video'), 'a <video> element');
+    return { seek: function (ms) { video.currentTime = ms / 1000; },
+             play: function () { video.play(); },
+             pause: function () { video.pause(); },
+             time: function () { return video.currentTime * 1000; },
+             paused: function () { return video.paused; } };
+  }"
+  "JavaScript provider for a page with a <video> element.")
+
+(defconst misete-gt-browser--netflix-provider-js
+  "function () {
+    var app = need(window.netflix && netflix.appContext && netflix.appContext.state
+                   && netflix.appContext.state.playerApp, 'netflix.appContext.state.playerApp');
+    var players = need(app.getAPI && app.getAPI().videoPlayer, 'playerApp.getAPI().videoPlayer');
+    var ids = need(players.getAllPlayerSessionIds && players.getAllPlayerSessionIds(),
+                   'videoPlayer.getAllPlayerSessionIds()');
+    if (ids.length === 0) throw new Error('no player session (is the video open?)');
+    var player = need(players.getVideoPlayerBySessionId(ids[ids.length - 1]), 'the player');
+    ['seek', 'play', 'pause', 'getCurrentTime', 'isPaused'].forEach(function (name) {
+      if (typeof player[name] !== 'function') throw new Error('player.' + name + '() not found');
+    });
+    return { seek: function (ms) { player.seek(ms); },
+             play: function () { player.play(); },
+             pause: function () { player.pause(); },
+             time: function () { return player.getCurrentTime(); },
+             paused: function () { return player.isPaused(); } };
+  }"
+  "JavaScript provider for Netflix's player, through its player API.")
+
 (defvar misete-gt-browser-sites
   (list (list :name "netflix"
               :match (rx "netflix.com/" (? (+ alpha) "/") "watch/" (group (+ digit)))
@@ -207,7 +241,8 @@ not found in the page."
               :extension "ttml"
               :metadata #'misete-gt-browser-netflix-metadata
               :subtitle-track #'misete-gt-browser-netflix-track
-              :pause #'misete-gt-browser-netflix-pause))
+              :pause #'misete-gt-browser-netflix-pause
+              :player misete-gt-browser--netflix-provider-js))
   "The sites whose videos can be added from the browser.
 Each is a plist:
 
@@ -227,7 +262,10 @@ Each is a plist:
               subtitles are off) and language; optional
   :pause      function of the tab id that pauses the player if it
               plays, returning `loading', `waiting' or `paused';
-              optional")
+              optional
+  :player     JavaScript function returning the provider that controls
+              the page's player (see `misete-gt-browser--player-js');
+              optional, the page's <video> element by default")
 
 ;;;; Sites and ids
 
@@ -580,6 +618,303 @@ choose them in the player.  A video already in the library is added
 again only after confirmation.  Return the video's id, or nil."
   (interactive)
   (misete-gt-browser-add-tab "netflix" title))
+
+;;;; The browser tab as the player
+
+;; The reader plays a browser video through its tab: a script in the
+;; page (world MAIN) controls the site's player through a "provider",
+;; an object with seek(ms), play(), pause(), time() (ms) and paused().
+;; Netflix's provider uses its player API, because setting the
+;; <video>'s currentTime freezes Netflix's playback; other sites use
+;; the <video> element.  A range is stopped by the page itself, which
+;; checks the time every 10 ms; Emacs asks the page for the time and
+;; the state a few times a second, to follow the cue being heard.
+
+(defcustom misete-gt-browser-poll-seconds 0.25
+  "Seconds between two readings of a browser video's position while it plays.
+While it is paused, it is read four times less often."
+  :type 'number
+  :group 'misete-gt)
+
+(defconst misete-gt-browser--player-js
+  "(function (op, args) {
+  var need = function (value, what) {
+    if (value === undefined || value === null) throw new Error(what + ' not found');
+    return value;
+  };
+  try {
+    var api = (PROVIDER)();
+    var s = window.__miseteGt || (window.__miseteGt = {});
+    var clear = function () {
+      if (s.timer) { clearInterval(s.timer); s.timer = null; }
+      s.range = null;
+    };
+    if (op === 'play-range') {
+      clear();
+      s.range = { start: args.start, end: args.end, since: Date.now() };
+      api.seek(args.start);
+      api.play();
+      s.timer = setInterval(function () {
+        try {
+          var range = s.range, now = api.time();
+          if (!range) { clear(); return; }
+          if (now >= range.end) {
+            api.pause();
+            if (now > range.end + 1000)
+              s.failed = 'the seek to ' + range.start + ' ms did not land (at ' + Math.round(now) + ' ms)';
+            clear();
+          } else if (Date.now() - range.since > 3000 && now < range.start - 1000) {
+            api.pause();
+            s.failed = 'the seek to ' + range.start + ' ms did not land (at ' + Math.round(now) + ' ms)';
+            clear();
+          }
+        } catch (e) { s.failed = e.message; clear(); }
+      }, 10);
+    } else if (op === 'play-from') {
+      clear(); api.seek(args.start); api.play();
+    } else if (op === 'resume') {
+      clear(); api.play();
+    } else if (op === 'pause') {
+      clear(); api.pause();
+    } else if (op !== 'state') {
+      throw new Error('unknown operation ' + op);
+    }
+    var failed = s.failed || null;
+    s.failed = null;
+    // Right after a seek the player still reports the old position.
+    var seeked = op === 'play-range' || op === 'play-from';
+    return JSON.stringify({ time: seeked ? null : api.time(), paused: !!api.paused(),
+                            ranging: !!s.range, failed: failed });
+  } catch (e) {
+    return JSON.stringify({ error: e.message });
+  }
+})"
+  "JavaScript running an operation of the browser player in the page.
+PROVIDER is replaced by the site's provider; the function is called
+with the operation (state, play-range, play-from, resume, pause) and
+its arguments, and answers the time (ms; null after a seek, which the
+player has not finished), whether the player is paused,
+whether a range is playing, and a failure of the last range, if any.")
+
+(cl-defstruct (misete-gt-browser-player (:constructor misete-gt-browser-player--make))
+  "A player: the browser TAB showing the video ID, on SITE.
+STATE is a mutable plist (as the mpv player's): :live, :position
+\(seconds), :paused, :on-position, :on-stop (the range's function),
+:generation (counts the commands, so that a reading sent before the
+last command is not taken for its result), :polling (a reading is on
+its way), :failures (readings failed in a row), :tick and :timer."
+  tab site id (state (list :live t :paused t :generation 0 :failures 0 :tick 0)))
+
+(defun misete-gt-browser-player--get (player key)
+  "Return KEY of the state of PLAYER."
+  (plist-get (misete-gt-browser-player-state player) key))
+
+(defun misete-gt-browser-player--put (player key value)
+  "Set KEY of the state of PLAYER to VALUE."
+  (setf (misete-gt-browser-player-state player)
+        (plist-put (misete-gt-browser-player-state player) key value)))
+
+(defun misete-gt-browser-player--code (player op &optional args)
+  "Return the script running OP with ARGS (an alist) in PLAYER's page."
+  (concat (string-replace "PROVIDER"
+                          (or (plist-get (misete-gt-browser-player-site player) :player)
+                              misete-gt-browser--html5-provider-js)
+                          misete-gt-browser--player-js)
+          "(" (json-serialize op) ", " (json-serialize (or args '((none . :null)))) ")"))
+
+(defun misete-gt-browser-player--payload (player op &optional args)
+  "Return the browser-gt request payload running OP with ARGS in PLAYER's tab."
+  (list :tabId (plist-get (misete-gt-browser-player-tab player) :id)
+        :world "MAIN"
+        :code (misete-gt-browser-player--code player op args)))
+
+(defun misete-gt-browser-player--parse (response)
+  "Return the page's answer in the browser-gt RESPONSE, as an alist.
+Signal an error if the page did not answer, or answered an error."
+  (let* ((result (plist-get (car (plist-get response :result)) :result))
+         (data (if (stringp result)
+                   (json-parse-string result :object-type 'alist :null-object nil
+                                      :false-object nil)
+                 (error "The page did not answer: %S" response))))
+    (when (alist-get 'error data)
+      (error "%s" (alist-get 'error data)))
+    data))
+
+(defun misete-gt-browser-player--hint (player)
+  "Return the sentence telling what may have changed, for PLAYER's site."
+  (format "if this persists, %s may have changed its player (see `misete-gt-browser-sites')"
+          (plist-get (misete-gt-browser-player-site player) :name)))
+
+(defun misete-gt-browser-player--take (player data generation)
+  "Record in PLAYER the page's answer DATA, sent after command GENERATION.
+Report a failed range.  If no command was given since, also update the
+pause, call the range's :on-stop when the page has stopped it, and
+record the position and pass it on, if the answer has one; an older
+answer describes the page before the last command, and is not used
+for that."
+  (let ((position (and (alist-get 'time data) (/ (alist-get 'time data) 1000.0))))
+    (when-let* ((failed (alist-get 'failed data)))
+      (misete-gt-browser--warn "%s: %s; %s" (misete-gt-browser-player-id player) failed
+                               (misete-gt-browser-player--hint player)))
+    (when (= generation (misete-gt-browser-player--get player :generation))
+      (misete-gt-browser-player--put player :paused (alist-get 'paused data))
+      (unless (alist-get 'ranging data)
+        (misete-gt-browser-player--end-range player))
+      ;; No position right after a seek: the next reading has it.
+      (when position
+        (misete-gt-browser-player--put player :position position)
+        (when-let* ((on-position (misete-gt-browser-player--get player :on-position)))
+          (funcall on-position position))))))
+
+(defun misete-gt-browser-player--end-range (player)
+  "Forget PLAYER's range and call its :on-stop, if any."
+  (when-let* ((on-stop (misete-gt-browser-player--get player :on-stop)))
+    (misete-gt-browser-player--put player :on-stop nil)
+    (funcall on-stop)))
+
+(defun misete-gt-browser-player--run (player op &optional args)
+  "Run OP with ARGS in PLAYER's page now, and record its answer.
+A failure is a `user-error' naming what failed."
+  (let ((generation (1+ (misete-gt-browser-player--get player :generation))))
+    (misete-gt-browser-player--put player :generation generation)
+    (let ((data (condition-case err
+                    (misete-gt-browser-player--parse
+                     (browser-gt-request "EVAL_IN_ACTIVE_TAB"
+                                         (misete-gt-browser-player--payload player op args)
+                                         (plist-get (misete-gt-browser-player-tab player)
+                                                    :browser-gt-browser)))
+                  (error
+                   (user-error "%s: the player in the browser failed: %s; %s"
+                               (misete-gt-browser-player-id player)
+                               (error-message-string err)
+                               (misete-gt-browser-player--hint player))))))
+      (misete-gt-browser-player--take player data generation))))
+
+(defun misete-gt-browser-player--poll (player)
+  "Read the position and the state of PLAYER's page, without waiting.
+After three failed readings in a row the player stops, with a warning."
+  (let ((tick (1+ (misete-gt-browser-player--get player :tick))))
+    (misete-gt-browser-player--put player :tick tick)
+    (when (and (misete-gt-browser-player--get player :live)
+               (not (misete-gt-browser-player--get player :polling))
+               (or (not (misete-gt-browser-player--get player :paused))
+                   (zerop (% tick 4))))
+      (let ((generation (misete-gt-browser-player--get player :generation)))
+        (misete-gt-browser-player--put player :polling t)
+        (browser-gt-request-async
+         "EVAL_IN_ACTIVE_TAB" (misete-gt-browser-player--payload player "state")
+         (lambda (response)
+           (misete-gt-browser-player--put player :polling nil)
+           (condition-case err
+               (progn
+                 (misete-gt-browser-player--take
+                  player (misete-gt-browser-player--parse response) generation)
+                 (misete-gt-browser-player--put player :failures 0))
+             (error
+              (let ((failures (1+ (misete-gt-browser-player--get player :failures))))
+                (misete-gt-browser-player--put player :failures failures)
+                (when (>= failures 3)
+                  (misete-gt-browser--warn "%s: lost the player in the browser (%s); \
+it is stopped, and the next play key looks for the tab again; %s"
+                                           (misete-gt-browser-player-id player)
+                                           (error-message-string err)
+                                           (misete-gt-browser-player--hint player))
+                  (misete-gt-browser-player--stop-polling player))))))
+         (plist-get (misete-gt-browser-player-tab player) :browser-gt-browser))))))
+
+(defun misete-gt-browser-player--stop-polling (player)
+  "Stop reading PLAYER's page, and mark it as not live."
+  (when-let* ((timer (misete-gt-browser-player--get player :timer)))
+    (cancel-timer timer))
+  (misete-gt-browser-player--put player :timer nil)
+  (misete-gt-browser-player--put player :live nil))
+
+(defun misete-gt-browser-video-tab (id)
+  "Return the browser tab showing the browser video ID, or nil.
+The tab of the active window first, if several show it."
+  (let* ((record (misete-gt-read-source id))
+         (site (misete-gt-browser-site-named (alist-get 'site record)))
+         (tabs (seq-filter (lambda (tab)
+                             (let ((url (or (plist-get tab :url) "")))
+                               (and (string-match-p (plist-get site :match) url)
+                                    (equal (misete-gt-browser-video-id site url)
+                                           (alist-get 'site-id record)))))
+                           (browser-gt-browser-tabs))))
+    (or (seq-find (lambda (tab) (plist-get tab :active)) tabs)
+        (car tabs))))
+
+(defun misete-gt-browser-player-start (id)
+  "Return a player for the browser video ID, in the tab showing it.
+The open tabs are searched for its page; if none shows it, the user is
+asked whether to open it, and the command must be given again once it
+has loaded."
+  (unless (or (fboundp 'browser-gt-request) (require 'browser-gt nil t))
+    (user-error "Videos in the browser need browser-gt"))
+  (let* ((record (misete-gt-read-source id))
+         (site (or (misete-gt-browser-site-named (alist-get 'site record))
+                   (user-error "%s: misete-gt has no site named %s"
+                               id (alist-get 'site record))))
+         (tab (or (misete-gt-browser-video-tab id)
+                  (let ((url (alist-get 'url record)))
+                    (if (y-or-n-p (format "%s is not open in the browser; open %s? " id url))
+                        (progn (browser-gt-request "OPEN_TAB" (list :url url))
+                               (user-error "Opened %s; play again once the video has loaded"
+                                           url))
+                      (user-error "Open %s in the browser to play %s" url id)))))
+         (player (misete-gt-browser-player--make :tab tab :site site :id id)))
+    (misete-gt-browser-player--run player "state")
+    (misete-gt-browser-player--put
+     player :timer (run-at-time misete-gt-browser-poll-seconds misete-gt-browser-poll-seconds
+                                #'misete-gt-browser-player--poll player))
+    player))
+
+(defun misete-gt-browser-player--ms (seconds)
+  "Return SECONDS as whole milliseconds."
+  (round (* 1000 seconds)))
+
+(cl-defmethod misete-gt-player-live-p ((player misete-gt-browser-player))
+  "Return non-nil if PLAYER's tab still answers."
+  (misete-gt-browser-player--get player :live))
+
+(cl-defmethod misete-gt-player-quit ((player misete-gt-browser-player))
+  "Pause PLAYER's video and stop reading its page."
+  (when (misete-gt-browser-player--get player :live)
+    (ignore-errors (misete-gt-browser-player--run player "pause")))
+  (misete-gt-browser-player--stop-polling player))
+
+(cl-defmethod misete-gt-player-play ((player misete-gt-browser-player) start end
+                                     &optional on-stop)
+  "Play PLAYER's video from START to END; the page stops it at END.
+ON-STOP is as in `misete-gt-player-play'."
+  (misete-gt-browser-player--end-range player)
+  (misete-gt-browser-player--put player :on-stop on-stop)
+  (misete-gt-browser-player--run player "play-range"
+                                 `((start . ,(misete-gt-browser-player--ms start))
+                                   (end . ,(misete-gt-browser-player--ms end)))))
+
+(cl-defmethod misete-gt-player-stop ((player misete-gt-browser-player))
+  "Pause PLAYER's video, and end its range."
+  (misete-gt-browser-player--run player "pause")
+  (misete-gt-browser-player--end-range player))
+
+(cl-defmethod misete-gt-player-play-from ((player misete-gt-browser-player) start)
+  "Play PLAYER's video from START."
+  (misete-gt-browser-player--end-range player)
+  (misete-gt-browser-player--run player "play-from"
+                                 `((start . ,(misete-gt-browser-player--ms start)))))
+
+(cl-defmethod misete-gt-player-resume ((player misete-gt-browser-player))
+  "Resume PLAYER's video."
+  (misete-gt-browser-player--end-range player)
+  (misete-gt-browser-player--run player "resume"))
+
+(cl-defmethod misete-gt-player-paused-p ((player misete-gt-browser-player))
+  "Return non-nil if PLAYER's video is paused, as last read."
+  (misete-gt-browser-player--get player :paused))
+
+(cl-defmethod misete-gt-player-set-on-position ((player misete-gt-browser-player) function)
+  "Call FUNCTION with each position read from PLAYER's page."
+  (misete-gt-browser-player--put player :on-position function))
 
 (provide 'misete-gt-browser)
 

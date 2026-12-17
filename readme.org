@@ -189,8 +189,42 @@ Each request seen is listed in =capture.log= in the video's directory
 (its address without the query, which is a signature that expires).
 
 A video added from the browser cannot be transcribed, because there is
-no video file, and misete-gt cannot play it yet: the play keys show a
-message.
+no video file.
+
+** Playing a video in the browser
+
+The reader plays a video added from the browser in the browser tab
+that shows it, with the same keys as a video played by mpv: =S-RET=
+plays the cue at point, =SPC= pauses or plays on, =S-SPC= plays on
+from the cue at point, and the cue being heard is highlighted.
+
+The first play key looks for the tab among the browser's open tabs (in
+the active window first).  If no tab shows the video, misete-gt asks
+whether to open its page; press the key again once the video has
+loaded.  The tab needs browser-gt's consent, because misete-gt runs a
+script in the page to control the player.
+
+The script controls Netflix's player through Netflix's own player
+interface (setting the position of the page's =<video>= element stops
+Netflix's playback).  The page itself stops a cue at its end: it
+checks the position every 10 milliseconds, so a cue stops within about
+10 milliseconds of its end.  misete-gt reads the position from the
+page four times a second while the video plays, and once a second
+while it is paused (=misete-gt-browser-poll-seconds=), to highlight
+the cue being heard.
+
+Problems are reported, not ignored, because Netflix can change its
+player at any time:
+
+- if the player cannot be reached, a play key shows what was not
+  found;
+- if a cue starts more than a second away from where it should (the
+  position was not changed), a warning says so;
+- if the page stops answering three times in a row, a warning says so,
+  misete-gt stops reading it, and the next play key looks for the tab
+  again.
+
+=q= pauses the video and closes the transcript; the tab stays open.
 
 * Transcribing a video
 
@@ -479,6 +513,7 @@ fails:
 | =misete-gt-subtitles-hide-descriptions= | =nil=                   | leave out cues describing sounds         |
 | =misete-gt-browser-reload=     | =t=                              | reload a browser video's page to fetch its subtitles |
 | =misete-gt-browser-pause-seconds= | =30=                         | seconds to wait to pause a reloaded video |
+| =misete-gt-browser-poll-seconds= | =0.25=                       | seconds between readings of a browser video's position |
 | =misete-gt-browser-capture-minutes= | =10=                        | minutes to wait for a browser video's subtitles |
 | =misete-gt-use-yomikun=        | =t=                              | split transcripts into words with yomikun-gt |
 | =misete-gt-mpv-program=        | ="mpv"=                          | the mpv program                          |

@@ -44,6 +44,8 @@
 (require 'misete-gt-transcript)
 (require 'misete-gt-punctuate)
 (require 'misete-gt-mpv)
+(require 'misete-gt-player)
+(require 'misete-gt-browser)
 (require 'misete-gt-annotate)
 
 (defcustom misete-gt-play-padding-before 50
@@ -487,19 +489,23 @@ visible."
 
 ;;;; Playing
 
+(defun misete-gt-reader--start-player (id)
+  "Return a new player for the video ID.
+mpv on its video file, or the browser tab showing it for a video that
+plays in the browser."
+  (if (misete-gt-browser-video-p id)
+      (misete-gt-browser-player-start id)
+    (misete-gt-mpv-start
+     (expand-file-name (alist-get 'video (misete-gt-read-source id))
+                       (misete-gt-video-directory id)))))
+
 (defun misete-gt-reader--player ()
-  "Return the buffer's player, starting mpv on the video if needed."
-  (unless (misete-gt-mpv-live-p misete-gt-reader--player)
-    (unless (alist-get 'video (misete-gt-read-source misete-gt-reader-id))
-      (user-error "%s plays in the browser, which misete-gt cannot control yet"
-                  misete-gt-reader-id))
+  "Return the buffer's player, starting one for the video if needed."
+  (unless (misete-gt-player-live-p misete-gt-reader--player)
     (misete-gt-reader--quit-player)
-    (setq misete-gt-reader--player
-          (misete-gt-mpv-start
-           (expand-file-name (alist-get 'video (misete-gt-read-source misete-gt-reader-id))
-                             (misete-gt-video-directory misete-gt-reader-id))))
+    (setq misete-gt-reader--player (misete-gt-reader--start-player misete-gt-reader-id))
     (let ((buffer (current-buffer)))
-      (misete-gt-mpv-set-on-position
+      (misete-gt-player-set-on-position
        misete-gt-reader--player
        (lambda (seconds)
          (when (buffer-live-p buffer)
@@ -507,8 +513,8 @@ visible."
   misete-gt-reader--player)
 
 (defun misete-gt-reader--quit-player ()
-  "Stop the buffer's mpv, if any."
-  (misete-gt-mpv-quit misete-gt-reader--player)
+  "Stop the buffer's player, if any: terminate mpv, or pause the browser's video."
+  (misete-gt-player-quit misete-gt-reader--player)
   (setq misete-gt-reader--player nil))
 
 (defun misete-gt-reader-play-time (time)
@@ -525,20 +531,20 @@ and ends at least 10 milliseconds after it starts."
          (play (misete-gt-reader-play-time time))
          (buffer (current-buffer))
          (player (misete-gt-reader--player)))
-    (misete-gt-mpv-stop player)
+    (misete-gt-player-stop player)
     (setq misete-gt-reader--last-range range
           misete-gt-reader--playing (make-overlay (car range) (cdr range)))
     (overlay-put misete-gt-reader--playing 'face 'misete-gt-playing)
     (let ((overlay misete-gt-reader--playing))
-      (misete-gt-mpv-play player
-                          (/ (car play) 1000.0)
-                          (/ (cdr play) 1000.0)
-                          (lambda ()
-                            (delete-overlay overlay)
-                            (when (buffer-live-p buffer)
-                              (with-current-buffer buffer
-                                (when (eq misete-gt-reader--playing overlay)
-                                  (setq misete-gt-reader--playing nil)))))))))
+      (misete-gt-player-play player
+                             (/ (car play) 1000.0)
+                             (/ (cdr play) 1000.0)
+                             (lambda ()
+                               (delete-overlay overlay)
+                               (when (buffer-live-p buffer)
+                                 (with-current-buffer buffer
+                                   (when (eq misete-gt-reader--playing overlay)
+                                     (setq misete-gt-reader--playing nil)))))))))
 
 (defun misete-gt-play-toggle ()
   "Pause if the video plays; otherwise play on without stopping.
@@ -546,15 +552,15 @@ Playing starts at the sentence at point, or resumes where playback
 paused when point is still in the sentence being followed."
   (interactive)
   (let ((player (misete-gt-reader--player)))
-    (if (not (misete-gt-mpv-paused-p player))
-        (misete-gt-mpv-stop player)
+    (if (not (misete-gt-player-paused-p player))
+        (misete-gt-player-stop player)
       (let ((sentence (or (misete-gt-reader-range 'misete-gt-sentence)
                           (user-error "No sentence here"))))
         (if (and misete-gt-reader--current
                  (overlay-buffer misete-gt-reader--current)
                  (= (overlay-start misete-gt-reader--current) (car sentence)))
-            (misete-gt-mpv-resume player)
-          (misete-gt-mpv-play-from
+            (misete-gt-player-resume player)
+          (misete-gt-player-play-from
            player (/ (car (misete-gt-reader-play-time
                            (misete-gt-reader-range-time sentence)))
                      1000.0)))))))
@@ -573,8 +579,8 @@ it has no word; on an empty line, the start of the next sentence."
   "Play the video on, without stopping, from the word at point."
   (interactive)
   (let ((ms (or (misete-gt-reader-time-at-point) (user-error "Nothing to play here"))))
-    (misete-gt-mpv-play-from (misete-gt-reader--player)
-                             (/ (max 0 (- ms misete-gt-play-padding-before)) 1000.0))))
+    (misete-gt-player-play-from (misete-gt-reader--player)
+                                (/ (max 0 (- ms misete-gt-play-padding-before)) 1000.0))))
 
 (defun misete-gt-play-sentence ()
   "Play the sentence at point."
@@ -626,7 +632,8 @@ it has no word; on an empty line, the start of the next sentence."
 (defun misete-gt-quit ()
   "After confirmation, close the transcript and its video.
 The connection to mpv is closed, mpv is terminated, which closes the
-video window, and the transcript buffer is killed."
+video window, and the transcript buffer is killed.  A video playing in
+the browser is paused; its tab stays open."
   (interactive)
   (when (y-or-n-p "Quit this transcript and close its video? ")
     (misete-gt-reader--quit-player)
@@ -636,7 +643,7 @@ video window, and the transcript buffer is killed."
   "Stop playing."
   (interactive)
   (when misete-gt-reader--player
-    (misete-gt-mpv-stop misete-gt-reader--player)))
+    (misete-gt-player-stop misete-gt-reader--player)))
 
 (provide 'misete-gt-reader)
 

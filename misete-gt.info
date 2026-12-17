@@ -41,6 +41,10 @@ played.  The word lookups of yomikun-gt come in the next stage.
 
 -- The Detailed Node Listing --
 
+Adding a video that plays in the browser
+
+* Playing a video in the browser::
+
 Reading a transcript and playing it
 
 * Following the video::
@@ -242,8 +246,50 @@ because it can mean that Netflix changed how it serves subtitles:
 (its address without the query, which is a signature that expires).
 
    A video added from the browser cannot be transcribed, because there
-is no video file, and misete-gt cannot play it yet: the play keys show a
-message.
+is no video file.
+
+* Menu:
+
+* Playing a video in the browser::
+
+
+File: misete-gt.info,  Node: Playing a video in the browser,  Up: Adding a video that plays in the browser
+
+Playing a video in the browser
+==============================
+
+The reader plays a video added from the browser in the browser tab that
+shows it, with the same keys as a video played by mpv: ‘S-RET’ plays the
+cue at point, ‘SPC’ pauses or plays on, ‘S-SPC’ plays on from the cue at
+point, and the cue being heard is highlighted.
+
+   The first play key looks for the tab among the browser's open tabs
+(in the active window first).  If no tab shows the video, misete-gt asks
+whether to open its page; press the key again once the video has loaded.
+The tab needs browser-gt's consent, because misete-gt runs a script in
+the page to control the player.
+
+   The script controls Netflix's player through Netflix's own player
+interface (setting the position of the page's ‘<video>’ element stops
+Netflix's playback).  The page itself stops a cue at its end: it checks
+the position every 10 milliseconds, so a cue stops within about 10
+milliseconds of its end.  misete-gt reads the position from the page
+four times a second while the video plays, and once a second while it is
+paused (‘misete-gt-browser-poll-seconds’), to highlight the cue being
+heard.
+
+   Problems are reported, not ignored, because Netflix can change its
+player at any time:
+
+   • if the player cannot be reached, a play key shows what was not
+     found;
+   • if a cue starts more than a second away from where it should (the
+     position was not changed), a warning says so;
+   • if the page stops answering three times in a row, a warning says
+     so, misete-gt stops reading it, and the next play key looks for the
+     tab again.
+
+   ‘q’ pauses the video and closes the transcript; the tab stays open.
 
 
 File: misete-gt.info,  Node: Transcribing a video,  Next: Restoring the punctuation,  Prev: Adding a video that plays in the browser,  Up: Top
@@ -547,7 +593,7 @@ Configuration
 *************
 
 Variable                                  Default                            Meaning
-------------------------------------------------------------------------------------------------------------------------------------
+--------------------------------------------------------------------------------------------------------------------------------------
 ‘misete-gt-media-directory’               ‘~/.local/share/misete-gt/media’   the media library
 ‘misete-gt-subtitle-languages’            ‘("ja" "jpn")’                     languages of the subtitles kept
 ‘misete-gt-youtube-format’                720p H.264 and AAC                 yt-dlp format of downloaded videos
@@ -570,6 +616,7 @@ Variable                                  Default                            Mea
 ‘misete-gt-subtitles-hide-descriptions’   ‘nil’                              leave out cues describing sounds
 ‘misete-gt-browser-reload’                ‘t’                                reload a browser video's page to fetch its subtitles
 ‘misete-gt-browser-pause-seconds’         ‘30’                               seconds to wait to pause a reloaded video
+‘misete-gt-browser-poll-seconds’          ‘0.25’                             seconds between readings of a browser video's position
 ‘misete-gt-browser-capture-minutes’       ‘10’                               minutes to wait for a browser video's subtitles
 ‘misete-gt-use-yomikun’                   ‘t’                                split transcripts into words with yomikun-gt
 ‘misete-gt-mpv-program’                   ‘"mpv"’                            the mpv program
@@ -605,22 +652,23 @@ these environment variables are set, and is skipped otherwise:
 
 Tag Table:
 Node: Top192
-Node: Requirements1399
-Node: Installation3090
-Node: The media library3748
-Node: Adding a video from YouTube4978
-Node: Adding a local video5888
-Node: Adding a video that plays in the browser7112
-Node: Transcribing a video10942
-Node: Restoring the punctuation12463
-Node: Reading a video from its subtitles13873
-Node: Reading a transcript and playing it16064
-Node: Following the video20168
-Node: Annotations21674
-Node: Words23493
-Node: Progress and errors25281
-Node: Configuration26205
-Node: Running the tests29654
+Node: Requirements1477
+Node: Installation3168
+Node: The media library3826
+Node: Adding a video from YouTube5056
+Node: Adding a local video5966
+Node: Adding a video that plays in the browser7190
+Node: Playing a video in the browser11001
+Node: Transcribing a video12813
+Node: Restoring the punctuation14334
+Node: Reading a video from its subtitles15744
+Node: Reading a transcript and playing it17935
+Node: Following the video22039
+Node: Annotations23545
+Node: Words25364
+Node: Progress and errors27152
+Node: Configuration28076
+Node: Running the tests31667
 
 End Tag Table
 

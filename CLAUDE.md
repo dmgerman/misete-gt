@@ -26,10 +26,12 @@ trailers.  Approval to commit is not approval to push.
 ```
 misete-gt/
 ├── misete-gt.el           # Entry point: commands (add-youtube, add-file)
-├── misete-gt-browser.el   # Videos in the browser: site adapters (Netflix), add the tab, capture subtitles
+├── misete-gt-browser.el   # Videos in the browser: site adapters (Netflix), add the tab, capture
+│                          # subtitles, and the tab as a player (a script in the page, polled)
 ├── misete-gt-reader.el    # Transcript buffer: sentences, phrases, play (misete-gt-open)
 ├── misete-gt-annotate.el  # Annotations in the sidecar ID.annotations.org; shown as overlays
 ├── misete-gt-mpv.el       # mpv over its IPC socket: play a range, stop
+├── misete-gt-player.el    # The operations of a player (generic functions); mpv's methods
 ├── misete-gt-punctuate.el # Restore punctuation with gpt-4.1 via gptel (misete-gt-punctuate)
 ├── misete-gt-subtitles.el # SRT/WebVTT/TTML cues -> a transcript timed by cue (no word times)
 ├── misete-gt-transcript.el # CrispASR JSON -> text + time per character; sentences, phrases
@@ -49,8 +51,8 @@ misete-gt/
 Each file requires only the files above it in the list below:
 `misete-gt-library` ← `misete-gt-process` ← `misete-gt-transcribe` ←
 `misete-gt-transcript` ← `misete-gt-subtitles` ← `misete-gt-punctuate` ←
-`misete-gt-mpv` ← `misete-gt-annotate` ← `misete-gt-reader` ←
-`misete-gt-browser` ← `misete-gt`
+`misete-gt-mpv` ← `misete-gt-player` ← `misete-gt-browser` ←
+`misete-gt-annotate` ← `misete-gt-reader` ← `misete-gt`
 (`misete-gt-annotate` declares the reader functions it calls).  gptel is optional: only
 `misete-gt-punctuate-with-gptel` needs it.
 
@@ -64,8 +66,9 @@ Each file requires only the files above it in the list below:
 - Everything slow runs through `misete-gt-process-run` (background,
   callback with status, stdout, stderr).  Multi-step commands pass a
   plist from step to step, adding keys with `append` (no mutation).
-- Mutation is allowed only for the mpv player's state and the reader's
-  buffer-local variables (user, 2026-12-16); transcript processing,
+- Mutation is allowed only for the players' state (mpv's, and the
+  browser player's, user 2026-12-17) and the reader's buffer-local
+  variables (user, 2026-12-16); transcript processing,
   sentences and phrases stay free of it.
 - The reader buffer's text never changes after insertion: the times
   are text properties on the characters.
