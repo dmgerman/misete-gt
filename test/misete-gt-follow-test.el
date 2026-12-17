@@ -119,6 +119,53 @@ If VIDEO is non-nil, the library video is a real 2-second video."
       (misete-gt-play-toggle)
       (should (equal misete-gt-reader--follow-from 900)))))
 
+(defun misete-gt-test--time-prefixes ()
+  "Return the start times shown in the buffer, in order, as plain strings."
+  (mapcar (lambda (o) (substring-no-properties (overlay-get o 'line-prefix)))
+          (sort (seq-filter (lambda (o) (overlay-get o 'misete-gt-time))
+                            (overlays-in (point-min) (point-max)))
+                (lambda (a b) (< (overlay-start a) (overlay-start b))))))
+
+(ert-deftest misete-gt-test-times-shown ()
+  "Each sentence's start time is shown before its line, outside the text."
+  (let ((misete-gt-show-times t))
+    (misete-gt-test-with-two-sentences nil
+      (should (equal (misete-gt-test--time-prefixes) '("[00:00.10] " "[00:00.90] ")))
+      (should-not (string-search "[00:" (buffer-string)))
+      (let ((overlay (car (seq-filter (lambda (o) (overlay-get o 'misete-gt-time))
+                                      (overlays-at (point-min))))))
+        (should (equal (overlay-get overlay 'wrap-prefix) (make-string 11 ?\s)))
+        (should (eq (get-text-property 1 'face (overlay-get overlay 'line-prefix))
+                    'misete-gt-time))))))
+
+(ert-deftest misete-gt-test-times-toggle ()
+  "# hides and shows the times in the buffer; the text does not change."
+  (let ((misete-gt-show-times t))
+    (misete-gt-test-with-two-sentences nil
+      (let ((text (buffer-string)))
+        (misete-gt-toggle-times)
+        (should-not (misete-gt-test--time-prefixes))
+        (should (equal (buffer-string) text))
+        (misete-gt-toggle-times)
+        (should (= (length (misete-gt-test--time-prefixes)) 2))
+        (should (equal (buffer-string) text)))))
+  (should (eq (keymap-lookup misete-gt-reader-mode-map "#") #'misete-gt-toggle-times)))
+
+(ert-deftest misete-gt-test-times-off ()
+  "With `misete-gt-show-times' nil, no times are shown."
+  (let ((misete-gt-show-times nil))
+    (misete-gt-test-with-two-sentences nil
+      (should-not (misete-gt-test--time-prefixes)))))
+
+(ert-deftest misete-gt-test-format-time ()
+  "Times are minutes, seconds and hundredths; hours when asked; hundredths optional."
+  (should (equal (misete-gt-reader-format-time 27160 nil) "[00:27.16]"))
+  (should (equal (misete-gt-reader-format-time 754321 nil) "[12:34.32]"))
+  (should (equal (misete-gt-reader-format-time 3723456 t) "[1:02:03.45]"))
+  (should (equal (misete-gt-reader-format-time 27160 t) "[0:00:27.16]"))
+  (let ((misete-gt-time-centiseconds nil))
+    (should (equal (misete-gt-reader-format-time 27160 nil) "[00:27]"))))
+
 (ert-deftest misete-gt-test-play-keys ()
   "SPC toggles playing; S-SPC plays on from point; S-RET plays the sentence."
   (should (eq (keymap-lookup misete-gt-reader-mode-map "SPC") #'misete-gt-play-toggle))

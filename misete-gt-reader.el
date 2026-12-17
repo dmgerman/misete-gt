@@ -143,6 +143,24 @@ buffer."
   :type 'boolean
   :group 'misete-gt)
 
+(defcustom misete-gt-show-times t
+  "Non-nil means show each sentence's start time at the beginning of its line.
+The time is shown, not inserted: it is not part of the buffer's text.
+`misete-gt-toggle-times' shows or hides the times in one buffer."
+  :type 'boolean
+  :group 'misete-gt)
+
+(defcustom misete-gt-time-centiseconds t
+  "Non-nil means show the start times with hundredths of a second.
+As [00:27.16]; nil shows [00:27]."
+  :type 'boolean
+  :group 'misete-gt)
+
+(defface misete-gt-time
+  '((t :inherit shadow))
+  "Face of the start time shown at the beginning of a sentence's line."
+  :group 'misete-gt)
+
 (defvar-local misete-gt-reader--current-word nil
   "Overlay on the word being heard, or nil.")
 
@@ -183,6 +201,7 @@ Used to find the sentence being played from the playback position.")
   "r" #'misete-gt-replay
   "W" #'misete-gt-toggle-follow-words
   "F" #'misete-gt-toggle-follow-point
+  "#" #'misete-gt-toggle-times
   "q" #'misete-gt-quit
   ;; Annotations, kept in the video's sidecar file.
   "a" #'misete-gt-annotate
@@ -275,6 +294,7 @@ with %s subtitles on; see *Warnings* if they do not arrive"
             (setq misete-gt-reader--word-times
                   (if misete-gt-reader--cue-timed [] (misete-gt-reader--index-words)))
             (misete-gt-annotate-show)
+            (misete-gt-reader--show-times)
             (goto-char (point-min))
             (set-buffer-modified-p nil)))))
     (pop-to-buffer-same-window buffer)
@@ -458,6 +478,41 @@ Return its (BEG . END), or nil."
   (interactive)
   (setq-local misete-gt-follow-point (not misete-gt-follow-point))
   (message "misete-gt: point follows the audio %s" (if misete-gt-follow-point "on" "off")))
+
+(defun misete-gt-reader-format-time (ms hours)
+  "Return MS milliseconds as a start time: [MM:SS.CC], or [H:MM:SS.CC] if HOURS.
+The hundredths are left out unless `misete-gt-time-centiseconds'."
+  (concat "["
+          (if hours
+              (format "%d:%02d:%02d" (/ ms 3600000) (% (/ ms 60000) 60) (% (/ ms 1000) 60))
+            (format "%02d:%02d" (/ ms 60000) (% (/ ms 1000) 60)))
+          (if misete-gt-time-centiseconds (format ".%02d" (% (/ ms 10) 100)) "")
+          "]"))
+
+(defun misete-gt-reader--show-times ()
+  "Show the start times of the buffer's sentences, or hide them.
+As `misete-gt-show-times' says.  Each sentence's overlay shows its time
+as a line prefix, and indents its continuation lines as much."
+  (remove-overlays (point-min) (point-max) 'misete-gt-time t)
+  (when misete-gt-show-times
+    (let* ((times misete-gt-reader--sentence-times)
+           (hours (and (> (length times) 0)
+                       (>= (car (aref times (1- (length times)))) 3600000))))
+      (seq-doseq (entry times)
+        (let ((prefix (concat (propertize (misete-gt-reader-format-time (car entry) hours)
+                                          'face 'misete-gt-time)
+                              " "))
+              (overlay (make-overlay (cadr entry) (cddr entry))))
+          (overlay-put overlay 'misete-gt-time t)
+          (overlay-put overlay 'line-prefix prefix)
+          (overlay-put overlay 'wrap-prefix (make-string (string-width prefix) ?\s)))))))
+
+(defun misete-gt-toggle-times ()
+  "Show or hide the sentences' start times in this buffer."
+  (interactive)
+  (setq-local misete-gt-show-times (not misete-gt-show-times))
+  (misete-gt-reader--show-times)
+  (message "misete-gt: start times %s" (if misete-gt-show-times "shown" "hidden")))
 
 (defun misete-gt-reader--move-point (pos)
   "Move point to POS in every window showing the buffer."

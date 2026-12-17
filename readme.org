@@ -340,6 +340,16 @@ so that a part of it can be played on its own: a sentence longer than
 =misete-gt-phrase-max= characters (80) is divided until no phrase is
 longer.  A short sentence is one phrase.
 
+Each sentence's start time is shown at the beginning of its line, as
+=[00:27.16]= (with the hours, as =[1:02:03.45]=, when the video is
+longer than an hour).  The time is shown, not part of the buffer's
+text, so moving, playing, copying text and yomikun-gt are not affected
+by it; a sentence that wraps over several lines has its other lines
+indented as much.  =#= hides or shows the times in the buffer;
+=misete-gt-show-times= (=t=) sets whether they are shown when a
+transcript is opened, and =misete-gt-time-centiseconds= (=t=) whether
+they include hundredths of a second.
+
 | Key   | Command                       | Effect                                   |
 |-------+-------------------------------+------------------------------------------|
 | =n=   | =misete-gt-next-sentence=     | move to the start of the next sentence   |
@@ -354,6 +364,7 @@ longer.  A short sentence is one phrase.
 | =r=   | =misete-gt-replay=            | play the last sentence, phrase or word again |
 | =W=   | =misete-gt-toggle-follow-words= | highlight the word heard: on or off    |
 | =F=   | =misete-gt-toggle-follow-point= | point follows the audio: on or off     |
+| =#=   | =misete-gt-toggle-times=      | show or hide the start times             |
 | =d=, =RET= | =misete-gt-define=       | show the definition of the word at point |
 | =t=   | =misete-gt-translate=         | translate the sentence at point          |
 | =c=   | =misete-gt-translate-clear=   | remove the translations                  |
@@ -515,6 +526,8 @@ fails:
 | =misete-gt-browser-pause-seconds= | =30=                         | seconds to wait to pause a reloaded video |
 | =misete-gt-browser-poll-seconds= | =0.25=                       | seconds between readings of a browser video's position |
 | =misete-gt-browser-capture-minutes= | =10=                        | minutes to wait for a browser video's subtitles |
+| =misete-gt-show-times=         | =t=                              | show each sentence's start time          |
+| =misete-gt-time-centiseconds=  | =t=                              | start times with hundredths of a second  |
 | =misete-gt-use-yomikun=        | =t=                              | split transcripts into words with yomikun-gt |
 | =misete-gt-mpv-program=        | ="mpv"=                          | the mpv program                          |
 | =misete-gt-mpv-arguments=      | =("--force-window=yes")=         | extra arguments for mpv                  |
