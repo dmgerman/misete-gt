@@ -498,6 +498,25 @@ warnings, the messages and the number of checks."
             (should (equal prompted "Netflix"))
             (should (string-match-p "no title.*prime may have changed its page" (car warnings)))))))))
 
+(ert-deftest misete-gt-test-browser-add-without-subtitles ()
+  "With a prefix argument, a video is added without waiting for its subtitles."
+  (misete-gt-test-with-library
+    (let ((events nil) (messages nil)
+          (misete-gt-test-tab-url misete-gt-test-prime-url))
+      (misete-gt-test-with-browser events
+        (cl-letf (((symbol-function 'message)
+                   (lambda (format-string &rest args)
+                     (push (apply #'format format-string args) messages))))
+          (should (equal (misete-gt-add-prime-browser-tab "攻殻機動隊" t)
+                         "prime-0K2F2PZZT2DB06222E8GRS9LZI")))
+        (should-not (assq 'observe events))
+        (should-not (assq 'reload events))
+        (should (string-match-p "without waiting for its subtitles.*misete-gt-add-subtitles"
+                                (car messages)))
+        (let ((err (should-error (misete-gt-open "prime-0K2F2PZZT2DB06222E8GRS9LZI")
+                                 :type 'user-error)))
+          (should (string-match-p "add a subtitle file" (cadr err))))))))
+
 (ert-deftest misete-gt-test-browser-not-a-site ()
   "A tab misete-gt has no site for is refused."
   (misete-gt-test-with-library

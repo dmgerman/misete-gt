@@ -100,6 +100,101 @@
     (misete-gt-test-with-subtitled t
       (should misete-gt-reader--cue-timed))))
 
+;;;; Subtitles the user provides
+
+(defun misete-gt-test--subtitle-file (coding &optional text name)
+  "Return a temporary subtitle file holding TEXT, written in CODING.
+TEXT defaults to the SRT fixture's contents; NAME's extension (\".srt\")
+is the file's."
+  (let ((file (make-temp-file "misete-gt-subs-" nil (or name ".srt")))
+        (coding-system-for-write coding))
+    (with-temp-file file
+      (insert (or text (with-temp-buffer
+                         (insert-file-contents (misete-gt-test-fixture "subtitles.srt"))
+                         (buffer-string)))))
+    file))
+
+(defmacro misete-gt-test-with-entry (&rest body)
+  "Run BODY with a library holding the video v1, with captured subtitles."
+  (declare (indent 0) (debug t))
+  `(misete-gt-test-with-library
+     (let ((dir (misete-gt-video-directory "v1")))
+       (make-directory dir t)
+       (copy-file (misete-gt-test-fixture "subtitles.vtt") (expand-file-name "v1.ja.vtt" dir))
+       (misete-gt-write-source "v1" '((id . "v1") (title . "テスト")
+                                      (subtitles . (((file . "v1.ja.vtt") (language . "ja")
+                                                     (origin . "uploader"))))))
+       ,@body)))
+
+(ert-deftest misete-gt-test-add-subtitles ()
+  "A user's subtitle file is copied, listed first, and used before the others."
+  (misete-gt-test-with-entry
+    (let* ((file (misete-gt-test--subtitle-file 'utf-8))
+           (before (with-temp-buffer (insert-file-contents file) (buffer-string)))
+           (entry (misete-gt-add-subtitles "v1" file "ja")))
+      (should (equal (alist-get 'file entry) "v1.user.ja.srt"))
+      (should (equal (alist-get 'origin entry) "user"))
+      (should (equal (alist-get 'cues entry) 3))
+      (should (equal (with-temp-buffer (insert-file-contents file) (buffer-string)) before))
+      (let ((subtitles (alist-get 'subtitles (misete-gt-read-source "v1"))))
+        (should (equal (mapcar (lambda (s) (alist-get 'file s)) subtitles)
+                       '("v1.user.ja.srt" "v1.ja.vtt"))))
+      (should (string-suffix-p "v1.user.ja.srt" (misete-gt-video-subtitle-file "v1")))
+      (delete-file file))))
+
+(ert-deftest misete-gt-test-add-subtitles-encodings ()
+  "Shift_JIS, EUC-JP and UTF-16 files are copied as UTF-8; the encoding is recorded."
+  (dolist (coding '(japanese-shift-jis euc-jp utf-16le-with-signature utf-8-with-signature))
+    (misete-gt-test-with-entry
+      (let* ((file (misete-gt-test--subtitle-file coding))
+             (entry (misete-gt-add-subtitles "v1" file "ja"))
+             (copy (misete-gt-video-subtitle-file "v1")))
+        (should (equal (alist-get 'cues entry) 3))
+        ;; Not the first cue: Shift_JIS cannot write its ～.
+        (should (equal (cdr (mapcar (lambda (c) (plist-get c :text)) (misete-gt-subtitles-read copy)))
+                       '("山田さん　おはよう" "今日は\nいい天気ですね")))
+        (should (eq (coding-system-base (intern (alist-get 'encoding entry)))
+                    ;; Read with the byte order mark removed.
+                    (coding-system-base (alist-get coding '((utf-16le-with-signature . utf-16)
+                                                            (utf-8-with-signature . utf-8))
+                                                   coding))))
+        (delete-file file)))))
+
+(ert-deftest misete-gt-test-add-subtitles-ttml-language ()
+  "A TTML file's language is read from it; jp is taken as ja."
+  (misete-gt-test-with-entry
+    (let* ((text (string-replace "xml:lang=\"ja\"" "xml:lang=\"jp\""
+                                 (with-temp-buffer
+                                   (insert-file-contents (misete-gt-test-fixture "subtitles.ttml"))
+                                   (buffer-string))))
+           (file (misete-gt-test--subtitle-file 'utf-8 text ".ttml2")))
+      (should (equal (misete-gt-subtitles--file-language
+                      (car (misete-gt-subtitles--read-any file)))
+                     "ja"))
+      (should (equal (alist-get 'file (misete-gt-add-subtitles "v1" file "ja")) "v1.user.ja.ttml"))
+      (delete-file file))))
+
+(ert-deftest misete-gt-test-add-subtitles-refused ()
+  "A file that is not subtitles, or a video not in the library, is refused."
+  (misete-gt-test-with-entry
+    (let ((file (misete-gt-test--subtitle-file 'utf-8 "これは字幕ではない。\n" ".txt")))
+      (should-error (misete-gt-add-subtitles "v1" file "ja") :type 'user-error)
+      (should-error (misete-gt-add-subtitles "not-there" (misete-gt-test-fixture "subtitles.srt") "ja")
+                    :type 'user-error)
+      (should (= (length (alist-get 'subtitles (misete-gt-read-source "v1"))) 1))
+      (delete-file file))))
+
+(ert-deftest misete-gt-test-add-subtitles-replace ()
+  "Adding subtitles again asks before replacing them."
+  (misete-gt-test-with-entry
+    (misete-gt-add-subtitles "v1" (misete-gt-test-fixture "subtitles.srt") "ja")
+    (cl-letf (((symbol-function 'y-or-n-p) (lambda (_) nil)))
+      (should-error (misete-gt-add-subtitles "v1" (misete-gt-test-fixture "subtitles.srt") "ja")
+                    :type 'user-error))
+    (cl-letf (((symbol-function 'y-or-n-p) (lambda (_) t)))
+      (misete-gt-add-subtitles "v1" (misete-gt-test-fixture "subtitles.srt") "ja"))
+    (should (= (length (alist-get 'subtitles (misete-gt-read-source "v1"))) 2))))
+
 (provide 'misete-gt-subtitles-test)
 
 ;;; misete-gt-subtitles-test.el ends here

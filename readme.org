@@ -71,7 +71,7 @@ misete-gt is not in a package archive yet.  Add its directory to
   :load-path "~/.emacs.d/modules/dmg/misete-gt"
   :commands (misete-gt-add-youtube misete-gt-add-file
              misete-gt-add-netflix-browser-tab misete-gt-add-prime-browser-tab
-             misete-gt-transcribe
+             misete-gt-add-subtitles misete-gt-transcribe
              misete-gt-punctuate misete-gt-open)
   :custom
   (misete-gt-crispasr-program "~/.local/share/crispasr/crispasr-macos-arm64/crispasr")
@@ -328,6 +328,31 @@ Closed captions have cues that describe sounds, such as （犬の鳴き声）
 or ♪～.  Setting =misete-gt-subtitles-hide-descriptions= to =t= leaves
 out the cues that contain only such a description in brackets, or only
 ♪ and ～.
+
+* Adding a subtitle file
+
+=M-x misete-gt-add-subtitles= adds a subtitle file you have to a video
+in the library: for example subtitles for a video that has none, or
+better subtitles than the ones it has.  It asks for the video and the
+file, and for the language when the file does not tell it (TTML files
+do); the default language is the first of
+=misete-gt-subtitle-languages=.
+
+The file is copied into the video's directory as
+=ID.user.LANG.EXT= (your file is not changed), and listed first in the
+source record, with the origin =user=, so it is used before the video's
+other subtitles.  SubRip, WebVTT and TTML files are read.  Japanese
+subtitle files are often in Shift_JIS, EUC-JP or UTF-16 instead of
+UTF-8: misete-gt detects the encoding (it checks that the text has
+kana, because detection alone takes EUC-JP for Latin-1), writes the
+copy as UTF-8, and shows the encoding it used, which is also kept in
+the source record.  A file without subtitles misete-gt can read is
+refused.  Adding subtitles to a video again asks before replacing them.
+
+A video on Netflix or Prime Video without subtitles there can be added
+without waiting for them: =C-u M-x misete-gt-add-prime-browser-tab= (or
+the Netflix command) adds it, and =M-x misete-gt-add-subtitles= adds
+the file.
 
 * Reading a transcript and playing it
 

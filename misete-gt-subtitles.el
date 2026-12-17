@@ -27,6 +27,7 @@
 (require 'seq)
 (require 'subr-x)
 (require 'misete-gt-library)
+(require 'misete-gt-transcribe)
 (require 'misete-gt-transcript)
 
 (defcustom misete-gt-prefer-subtitles nil
@@ -203,15 +204,134 @@ Every character has its cue's start and end."
 (defun misete-gt-video-subtitle-file (id)
   "Return the subtitle file of the video ID to use as a transcript, or nil.
 The first subtitle file of its source record in a language of
-`misete-gt-subtitle-languages'."
-  (when-let* ((entry (seq-find (lambda (s)
+`misete-gt-subtitle-languages'; files the user added (see
+`misete-gt-add-subtitles') come before the others."
+  (when-let* ((entries (alist-get 'subtitles (misete-gt-read-source id)))
+              (user-p (lambda (s) (equal (alist-get 'origin s) "user")))
+              (entry (seq-find (lambda (s)
                                  (and (alist-get 'file s)
                                       (or (null (alist-get 'language s))
                                           (seq-some (lambda (l) (string-prefix-p l (alist-get 'language s)))
                                                     misete-gt-subtitle-languages))))
-                               (alist-get 'subtitles (misete-gt-read-source id)))))
+                               (append (seq-filter user-p entries)
+                                       (seq-remove user-p entries)))))
     (let ((file (expand-file-name (alist-get 'file entry) (misete-gt-video-directory id))))
       (and (file-exists-p file) file))))
+
+;;;; Subtitles the user provides
+
+(defconst misete-gt-subtitles-language-aliases '(("jp" . "ja"))
+  "Language codes found in subtitle files, and the standard codes they stand for.")
+
+(defconst misete-gt-subtitles--japanese-codings
+  '(utf-8 japanese-shift-jis euc-jp utf-16)
+  "Coding systems tried, in order, when the detected one gives no Japanese.")
+
+(defun misete-gt-subtitles--japanese-p (text)
+  "Return non-nil if TEXT has kana and no byte that could not be decoded."
+  (and (string-match-p "[[:nonascii:]]" text)
+       (string-match-p "\\cH\\|\\cK" text)
+       (not (seq-some (lambda (char) (>= char #x3fff80)) text))))
+
+(defun misete-gt-subtitles--read-any (file)
+  "Return the contents of FILE and the coding system it was decoded with.
+Japanese subtitle files are often in Shift_JIS, EUC-JP or UTF-16, not
+UTF-8.  The coding system Emacs detects is used if the text then has
+kana (hiragana or katakana) and no undecodable byte; otherwise the
+first of `misete-gt-subtitles--japanese-codings' that gives such a
+text.  Detection alone takes EUC-JP for Latin-1.  If none gives
+Japanese (the subtitles are in another language), the detected one is
+used."
+  (let* ((bytes (with-temp-buffer
+                  (set-buffer-multibyte nil)
+                  (insert-file-contents-literally file)
+                  (buffer-string)))
+         (detected (car (detect-coding-string bytes)))
+         (decodings (mapcar (lambda (coding)
+                              ;; A byte order mark is not text.
+                              (cons (string-remove-prefix "\ufeff" (decode-coding-string bytes coding))
+                                    coding))
+                            (cons detected misete-gt-subtitles--japanese-codings))))
+    (or (seq-find (lambda (decoding) (misete-gt-subtitles--japanese-p (car decoding))) decodings)
+        (car decodings))))
+
+(defun misete-gt-subtitles--file-language (text)
+  "Return the language of the subtitles TEXT, or nil if they do not tell.
+A known nonstandard code (see `misete-gt-subtitles-language-aliases')
+is returned as the standard one."
+  (when-let* ((language (misete-gt-subtitles-language text)))
+    (or (cdr (assoc language misete-gt-subtitles-language-aliases)) language)))
+
+(defun misete-gt-subtitles--source-entries (id entry)
+  "Return the subtitle entries of the video ID with ENTRY first.
+An entry for the same file is replaced."
+  (vconcat (list entry)
+           (seq-remove (lambda (s) (equal (alist-get 'file s) (alist-get 'file entry)))
+                       (alist-get 'subtitles (misete-gt-read-source id)))))
+
+(defun misete-gt-subtitles-add-file (id file language)
+  "Copy the subtitle FILE into the directory of the video ID, as UTF-8.
+LANGUAGE is the subtitles' language.  List the copy first in the
+video's source record, with origin \"user\".  FILE itself is not
+changed.  Signal a `user-error' if FILE holds no subtitles misete-gt
+can read.  Return the entry."
+  (unless (misete-gt-in-library-p id)
+    (user-error "Not in the library: %s" id))
+  (let* ((read (misete-gt-subtitles--read-any file))
+         (text (car read))
+         (name (file-name-nondirectory file))
+         (cues (condition-case err
+                   (misete-gt-subtitles-parse text name)
+                 (error (user-error "%s cannot be read as subtitles: %s"
+                                    name (error-message-string err)))))
+         (extension (if (misete-gt-subtitles--ttml-p text name)
+                        "ttml"
+                      (downcase (or (file-name-extension name) "srt"))))
+         (copy (format "%s.user.%s.%s" id language extension))
+         (target (expand-file-name copy (misete-gt-video-directory id))))
+    (unless cues
+      (user-error "%s holds no subtitles misete-gt can read (SRT, WebVTT or TTML)" name))
+    (when (and (file-exists-p target)
+               (not (y-or-n-p (format "%s has subtitles %s already; replace them? " id copy))))
+      (user-error "%s left as it was" id))
+    (with-temp-file target
+      (set-buffer-file-coding-system 'utf-8)
+      (insert text))
+    (let ((entry `((file . ,copy)
+                   (language . ,language)
+                   (origin . "user")
+                   (original . ,(abbreviate-file-name (expand-file-name file)))
+                   (encoding . ,(symbol-name (cdr read)))
+                   (cues . ,(length cues))
+                   (added . ,(format-time-string "%Y-%m-%dT%H:%M:%S%z")))))
+      (misete-gt-write-source
+       id (cons (cons 'subtitles (misete-gt-subtitles--source-entries id entry))
+                (seq-remove (lambda (pair) (eq (car pair) 'subtitles))
+                            (misete-gt-read-source id))))
+      entry)))
+
+;;;###autoload
+(defun misete-gt-add-subtitles (id file language)
+  "Add the subtitle FILE to the video ID of the library.
+LANGUAGE is the subtitles' language; interactively it is taken from
+the file when it tells (TTML), and read otherwise.  The file is copied,
+as UTF-8, into the video's directory, and is used before the video's
+other subtitles; FILE itself is not changed.  SRT, WebVTT and TTML
+files are read, in any encoding Emacs detects.  Return the entry."
+  (interactive
+   (let* ((id (misete-gt-read-library-id "Add subtitles to: "))
+          (file (read-file-name "Subtitle file: " nil nil t)))
+     (list id file
+           (or (misete-gt-subtitles--file-language (car (misete-gt-subtitles--read-any file)))
+               (read-string (format "Language of %s (default %s): "
+                                    (file-name-nondirectory file)
+                                    (car misete-gt-subtitle-languages))
+                            nil nil (car misete-gt-subtitle-languages))))))
+  (let ((entry (misete-gt-subtitles-add-file id file language)))
+    (message "misete-gt: added %s to %s as %s (%d cues, %s, read as %s); M-x misete-gt-open to read it"
+             (file-name-nondirectory file) id (alist-get 'file entry) (alist-get 'cues entry)
+             language (alist-get 'encoding entry))
+    entry))
 
 (provide 'misete-gt-subtitles)
 

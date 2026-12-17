@@ -267,9 +267,11 @@ Its punctuated text is shown if it has one (see `misete-gt-punctuate')."
   (unless (misete-gt-video-has-transcript-p id)
     (if (equal (alist-get 'kind (misete-gt-read-source id)) "browser")
         (user-error "%s has no subtitles yet: play it in the browser (or reload its page) \
-with %s subtitles on; see *Warnings* if they do not arrive"
+with %s subtitles on (see *Warnings* if they do not arrive), or add a subtitle file \
+\(M-x misete-gt-add-subtitles)"
                     id (car misete-gt-subtitle-languages))
-      (user-error "%s has no transcript or subtitles: transcribe it first (M-x misete-gt-transcribe)" id)))
+      (user-error "%s has no transcript or subtitles: transcribe it (M-x misete-gt-transcribe) \
+or add a subtitle file (M-x misete-gt-add-subtitles)" id)))
   (let ((buffer (get-buffer-create
                  (format "*misete-gt: %s*"
                          (or (alist-get 'title (misete-gt-read-source id)) id)))))
