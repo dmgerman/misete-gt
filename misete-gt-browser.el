@@ -197,16 +197,90 @@ not found in the page."
       (episode-title . ,(alist-get 'episodeTitle data))
       (duration . ,(alist-get 'duration data)))))
 
+(defconst misete-gt-browser--prime-metadata-js
+  "(function () {
+  // Read-only: the title from the player (shown while its controls
+  // are) or from the page's title, the episode line if the player shows
+  // one, and the length of the video with media loaded.
+  try {
+    var prefix = 'Prime Video: ';
+    var text = function (selector) {
+      var element = document.querySelector(selector);
+      return element && element.innerText.trim() || null;
+    };
+    var page = document.title || '';
+    var show = text('[class*=\"atvwebplayersdk-title-text\"]')
+               || (page.indexOf(prefix) === 0 ? page.slice(prefix.length).trim() : null);
+    if (!show)
+      throw new Error('no title: the page title (' + JSON.stringify(page.slice(0, 60))
+                      + ') does not start with ' + JSON.stringify(prefix)
+                      + ', and the player shows none');
+    var video = Array.prototype.filter.call(document.querySelectorAll('video'), function (v) {
+      return v.readyState > 0 && isFinite(v.duration);
+    })[0];
+    return JSON.stringify({ show: show,
+                            episodeTitle: text('[class*=\"atvwebplayersdk-subtitle-text\"]'),
+                            duration: video ? Math.round(video.duration) : null });
+  } catch (e) {
+    return JSON.stringify({ error: e.message });
+  }
+})()"
+  "JavaScript reading a Prime Video video's titles in its page.")
+
+(defun misete-gt-browser-prime-metadata (tab-id _video-id)
+  "Return the titles of the Prime Video video playing in the tab TAB-ID.
+An alist: show, episode-title (the player's episode line, if it shows
+one), duration in seconds.  Signal an error naming what was not found."
+  (let ((data (misete-gt-browser--eval-json tab-id misete-gt-browser--prime-metadata-js)))
+    `((show . ,(alist-get 'show data))
+      (episode-title . ,(alist-get 'episodeTitle data))
+      (duration . ,(alist-get 'duration data)))))
+
 (defconst misete-gt-browser--html5-provider-js
   "function () {
-    var video = need(document.querySelector('video'), 'a <video> element');
-    return { seek: function (ms) { video.currentTime = ms / 1000; },
-             play: function () { video.play(); },
-             pause: function () { video.pause(); },
-             time: function () { return video.currentTime * 1000; },
-             paused: function () { return video.paused; } };
+    // The element with media loaded: a page can have others, empty
+    // (Prime Video's first <video> is).
+    var video = Array.prototype.filter.call(document.querySelectorAll('video'), function (v) {
+      return v.readyState > 0 && isFinite(v.duration);
+    })[0];
+    need(video, 'a <video> element with media loaded (is the video open?)');
+    var play = function (fail) {
+      var promise = video.play();
+      if (promise && promise.catch) promise.catch(function (e) {
+        // A page's own pause during a seek interrupts play(); expected.
+        if (e.name !== 'AbortError')
+          fail('the browser refused to play (' + e.name + ': ' + e.message + ')');
+      });
+    };
+    return {
+      // Play from MS.  A playing video is seeked; its player resumes.
+      // A paused one is played first, muted, and seeked once it plays:
+      // some players (Prime Video's) finish a seek only while playing,
+      // and pause during a seek made while paused.
+      start: function (ms, fail) {
+        if (!video.paused) { video.currentTime = ms / 1000; return; }
+        var muted = video.muted;
+        var restore = function () { video.muted = muted; };
+        var seek = function () {
+          video.removeEventListener('playing', seek);
+          video.addEventListener('seeked', function done() {
+            video.removeEventListener('seeked', done);
+            restore();
+          });
+          video.currentTime = ms / 1000;
+        };
+        video.muted = true;
+        setTimeout(restore, 3000);
+        video.addEventListener('playing', seek);
+        play(fail);
+      },
+      play: function (fail) { play(fail); },
+      pause: function () { video.pause(); },
+      time: function () { return video.currentTime * 1000; },
+      paused: function () { return video.paused; } };
   }"
-  "JavaScript provider for a page with a <video> element.")
+  "JavaScript provider for a page with a <video> element.
+It controls the first one with media loaded.")
 
 (defconst misete-gt-browser--netflix-provider-js
   "function () {
@@ -220,7 +294,7 @@ not found in the page."
     ['seek', 'play', 'pause', 'getCurrentTime', 'isPaused'].forEach(function (name) {
       if (typeof player[name] !== 'function') throw new Error('player.' + name + '() not found');
     });
-    return { seek: function (ms) { player.seek(ms); },
+    return { start: function (ms) { player.seek(ms); player.play(); },
              play: function () { player.play(); },
              pause: function () { player.pause(); },
              time: function () { return player.getCurrentTime(); },
@@ -239,10 +313,23 @@ not found in the page."
                            :initiator "netflix\\.com"
                            :contentType "xml")
               :extension "ttml"
+              :reload t
               :metadata #'misete-gt-browser-netflix-metadata
               :subtitle-track #'misete-gt-browser-netflix-track
               :pause #'misete-gt-browser-netflix-pause
-              :player misete-gt-browser--netflix-provider-js))
+              :player misete-gt-browser--netflix-provider-js)
+        (list :name "prime"
+              :match (rx (or "primevideo.com/" (seq "amazon." (+ (any "a-z" ".")) "/"))
+                         (* (not (any "?#"))) "detail/" (group (+ (any "A-Z" "a-z" "0-9"))))
+              :url "https://www.primevideo.com/detail/%s"
+              ;; TTML2 files, served as application/octet-stream, from
+              ;; Amazon's subtitle host; the URLs are not signed.
+              :subtitles '(:urls ("https://cf-timedtext.aux.pv-cdn.net/*")
+                           :url "\\.(ttml2?|dfxp)(\\?|$)")
+              :extension "ttml"
+              ;; Prime Video's Japanese files say xml:lang="jp".
+              :languages '(("jp" . "ja"))
+              :metadata #'misete-gt-browser-prime-metadata))
   "The sites whose videos can be added from the browser.
 Each is a plist:
 
@@ -253,6 +340,12 @@ Each is a plist:
   :subtitles  the filter of the subtitle requests, for
               `browser-gt-observe-requests'
   :extension  the extension of the subtitle files
+  :languages  alist mapping the site's language codes to standard ones,
+              as ((\"jp\" . \"ja\")); optional
+  :reload     non-nil if reloading a video's page makes it fetch the
+              subtitles again (see `misete-gt-browser-reload'); a site
+              without it asks the user to start the video or choose its
+              subtitles
   :metadata   function of the tab id and the video's id on the site,
               returning an alist of the video's titles (show, season,
               episode, episode-title, duration), or signalling an
@@ -338,6 +431,10 @@ An entry for the same file is replaced."
   "Return the name of the subtitle file of ID in LANGUAGE, with EXTENSION."
   (format "%s.%s.%s" id (or language "und") extension))
 
+(defun misete-gt-browser-language (site language)
+  "Return LANGUAGE, a code from SITE, as a standard code (see :languages)."
+  (or (cdr (assoc language (plist-get site :languages))) language))
+
 (defun misete-gt-browser-check-subtitles (text site)
   "Return what TEXT, a file fetched for a video on SITE, is.
 One of:
@@ -348,7 +445,7 @@ One of:
   (unreadable MESSAGE)  not subtitles misete-gt can read"
   (condition-case err
       (let ((cues (misete-gt-subtitles-parse text (concat "x." (plist-get site :extension))))
-            (language (misete-gt-subtitles-language text)))
+            (language (misete-gt-browser-language site (misete-gt-subtitles-language text))))
         (cond ((null cues) (list 'unreadable "no cues in it"))
               ((misete-gt-wanted-language-p language) (list 'ok language (length cues)))
               (t (list 'language language))))
@@ -542,9 +639,10 @@ still playing is shown as a warning."
 
 (defun misete-gt-browser--start (id site tab)
   "Make the page of TAB, the video ID on SITE, fetch its subtitles.
-Reload it if its player has subtitles in a wanted language (or cannot
-tell); otherwise ask the user to choose them, which makes the page
-fetch them."
+If SITE's pages fetch them again when reloaded (:reload), reload it
+when its player has subtitles in a wanted language (or cannot tell);
+otherwise ask the user to choose them, or to start the video, which
+makes the page fetch them."
   (let* ((track (misete-gt-browser-subtitle-track site tab))
          (wanted (string-join misete-gt-subtitle-languages "/")))
     (cond ((and track (or (alist-get 'none track)
@@ -554,15 +652,20 @@ fetch them."
 (they are %s), and misete-gt saves them"
                     id wanted (if (alist-get 'none track) "off"
                                 (or (alist-get 'name track) (alist-get 'language track)))))
-          ((and misete-gt-browser-reload (misete-gt-browser--reload tab))
+          ((and (plist-get site :reload) misete-gt-browser-reload
+                (misete-gt-browser--reload tab))
            (when (plist-get site :pause)
              (run-at-time 1 nil #'misete-gt-browser--pause-after-reload
                           site tab misete-gt-browser-pause-seconds))
            (message "misete-gt: added %s; reloading the page so that it fetches its \
 subtitles again" id))
-          (t
+          ((plist-get site :reload)
            (message "misete-gt: added %s; now start the video (or reload the page) \
-with %s subtitles on" id wanted)))))
+with %s subtitles on" id wanted))
+          (t
+           (message "misete-gt: added %s; now start the video with %s subtitles on, \
+or turn them off and on again in the player, so that the page fetches them"
+                    id wanted)))))
 
 (defun misete-gt-browser-add-tab (site-name &optional title)
   "Add the video of the site SITE-NAME playing in the browser's active tab.
@@ -619,11 +722,24 @@ again only after confirmation.  Return the video's id, or nil."
   (interactive)
   (misete-gt-browser-add-tab "netflix" title))
 
+;;;###autoload
+(defun misete-gt-add-prime-browser-tab (&optional title)
+  "Add the Prime Video video playing in the browser's active tab to the library.
+TITLE is its title; interactively it is read, with the title shown in
+the page as the default.  The subtitles are saved when the page
+fetches them: start the video with subtitles in a language of
+`misete-gt-subtitle-languages' on, or turn them off and on again in the
+player.  A video already in the library is added again only after
+confirmation.  Return the video's id, or nil."
+  (interactive)
+  (misete-gt-browser-add-tab "prime" title))
+
 ;;;; The browser tab as the player
 
 ;; The reader plays a browser video through its tab: a script in the
 ;; page (world MAIN) controls the site's player through a "provider",
-;; an object with seek(ms), play(), pause(), time() (ms) and paused().
+;; an object with start(ms) (play from there), play(), pause(), time()
+;; (ms) and paused().
 ;; Netflix's provider uses its player API, because setting the
 ;; <video>'s currentTime freezes Netflix's playback; other sites use
 ;; the <video> element.  A range is stopped by the page itself, which
@@ -649,31 +765,44 @@ While it is paused, it is read four times less often."
       if (s.timer) { clearInterval(s.timer); s.timer = null; }
       s.range = null;
     };
+    var fail = function (message) { s.failed = message; };
     if (op === 'play-range') {
       clear();
-      s.range = { start: args.start, end: args.end, since: Date.now() };
-      api.seek(args.start);
-      api.play();
+      s.range = { start: args.start, end: args.end, since: Date.now(),
+                  landed: false, played: false };
+      api.start(args.start, fail);
       s.timer = setInterval(function () {
         try {
           var range = s.range, now = api.time();
           if (!range) { clear(); return; }
+          var elapsed = Date.now() - range.since;
+          // Until the seek lands, the old position is not the range's.
+          if (!range.landed) {
+            if (now >= range.start - 1000 && now < range.end + 1000) {
+              range.landed = true;
+            } else {
+              if (elapsed > 3000) {
+                api.pause();
+                fail('the seek to ' + range.start + ' ms did not land (at ' + Math.round(now) + ' ms)');
+                clear();
+              }
+              return;
+            }
+          }
+          if (!api.paused()) range.played = true;
           if (now >= range.end) {
             api.pause();
-            if (now > range.end + 1000)
-              s.failed = 'the seek to ' + range.start + ' ms did not land (at ' + Math.round(now) + ' ms)';
             clear();
-          } else if (Date.now() - range.since > 3000 && now < range.start - 1000) {
-            api.pause();
-            s.failed = 'the seek to ' + range.start + ' ms did not land (at ' + Math.round(now) + ' ms)';
+          } else if (elapsed > 3000 && !range.played) {
+            fail('the video did not start playing at ' + range.start + ' ms');
             clear();
           }
-        } catch (e) { s.failed = e.message; clear(); }
+        } catch (e) { fail(e.message); clear(); }
       }, 10);
     } else if (op === 'play-from') {
-      clear(); api.seek(args.start); api.play();
+      clear(); api.start(args.start, fail);
     } else if (op === 'resume') {
-      clear(); api.play();
+      clear(); api.play(fail);
     } else if (op === 'pause') {
       clear(); api.pause();
     } else if (op !== 'state') {
@@ -690,7 +819,9 @@ While it is paused, it is read four times less often."
   }
 })"
   "JavaScript running an operation of the browser player in the page.
-PROVIDER is replaced by the site's provider; the function is called
+PROVIDER is replaced by the site's provider: an object with
+start(ms, fail) (play from MS; FAIL reports a failure), play(fail),
+pause(), time() (ms) and paused().  The function is called
 with the operation (state, play-range, play-from, resume, pause) and
 its arguments, and answers the time (ms; null after a seek, which the
 player has not finished), whether the player is paused,

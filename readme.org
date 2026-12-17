@@ -16,8 +16,8 @@ misete-gt can:
 - add videos to a media library on disk, with their metadata and
   subtitles: from YouTube (or another site yt-dlp supports), from a
   local file, or, for a video that can only be watched in a Web
-  browser (Netflix), without the video but with the subtitles its page
-  fetches;
+  browser (Netflix, Prime Video), without the video but with the
+  subtitles its page fetches;
 - transcribe a video with speech recognition, with a start and an end
   time for every character, and restore the punctuation the speech
   recognition left out;
@@ -70,7 +70,8 @@ misete-gt is not in a package archive yet.  Add its directory to
 (use-package misete-gt
   :load-path "~/.emacs.d/modules/dmg/misete-gt"
   :commands (misete-gt-add-youtube misete-gt-add-file
-             misete-gt-add-netflix-browser-tab misete-gt-transcribe
+             misete-gt-add-netflix-browser-tab misete-gt-add-prime-browser-tab
+             misete-gt-transcribe
              misete-gt-punctuate misete-gt-open)
   :custom
   (misete-gt-crispasr-program "~/.local/share/crispasr/crispasr-macos-arm64/crispasr")
@@ -146,13 +147,13 @@ A video does not need subtitles.
 
 * Adding a video that plays in the browser
 
-Some videos can be watched only in a Web browser: Netflix's videos are
-protected and cannot be downloaded.  misete-gt can add such a video to
+Some videos can be watched only in a Web browser: Netflix's and Prime
+Video's videos are protected and cannot be downloaded.  misete-gt can add such a video to
 the library without its video file, with its subtitles, so that its
 subtitles can be read in Emacs (see [[*Reading a video from its subtitles][Reading a video from its
 subtitles]]).  This needs
 [[https://github.com/dmgerman/browser-gt][browser-gt]], connected to the browser, in a version with request
-observers.  Netflix is the only site for now.
+observers.  misete-gt knows two sites: Netflix and Prime Video.
 
 To add a Netflix episode:
 
@@ -178,8 +179,30 @@ To add a Netflix episode:
    language, it does not reload, and asks you to choose Japanese
    subtitles in the player, which makes the page fetch them.
 
+To add a Prime Video video:
+
+1. Open it in the browser and start it, so that its tab is the active
+   tab.
+2. Run =M-x misete-gt-add-prime-browser-tab=, and confirm or change the
+   title.  The default is the title shown in the page (with the
+   player's episode line, if it shows one).  The id is =prime-=
+   followed by the id in the page's address (the part after
+   =/detail/=), for example =prime-0K2F2PZZT2DB06222E8GRS9LZI=.
+3. Prime Video's page stays the same while the video plays, so a
+   reload would not start the video again, and misete-gt does not
+   reload it.  Start the video with Japanese subtitles on, or turn its
+   subtitles off and on again in the player, so that the page fetches
+   the subtitle file.
+
+Prime Video's Japanese files are marked =jp=, not =ja=; misete-gt reads
+them as Japanese.  Only movies have been tried: an episode of a series
+probably has the same page address as the others of its season, and
+so the same id.  Prime Video plays previews of other titles while you
+browse, and a preview with Japanese subtitles could be taken for the
+video's, so add a video while it plays, not while you browse.
+
 browser-gt reports to misete-gt the requests of that tab that match
-Netflix's subtitle requests (the requests' addresses and types, not
+the site's subtitle requests (the requests' addresses and types, not
 their contents); misete-gt fetches the reported file itself.  When the
 file holds subtitles in a language of =misete-gt-subtitle-languages=,
 misete-gt writes it as =ID.ja.ttml= in the video's directory, adds it
@@ -190,11 +213,12 @@ Reading the title and the selected subtitles runs a script in the
 page, so browser-gt asks for consent on the tab the first time (see
 browser-gt's per-tab consent).
 If the title cannot be read, a warning says what was missing, and the
-default is the tab's title (which is only "Netflix"); if the selected
-subtitles cannot be read, a warning says so and the page is reloaded.
+default is the tab's title (on Netflix, only "Netflix"); if Netflix's
+selected subtitles cannot be read, a warning says so and the page is
+reloaded.
 
 Anything else is shown as a warning in the =*Warnings*= buffer, because
-it can mean that Netflix changed how it serves subtitles:
+it can mean that the site changed how it serves subtitles:
 
 - subtitles in another language (choose Japanese in the player);
 - a file that is not subtitles misete-gt can read;
@@ -271,7 +295,7 @@ A video with subtitles in a language of =misete-gt-subtitle-languages=
 (or with no language) can be read without transcribing it:
 =misete-gt-open= reads its subtitle file when the video has no
 transcript.  SubRip (=.srt=), WebVTT (=.vtt=) and TTML (=.ttml=,
-=.xml=, =.dfxp=, the format Netflix uses) are read.  A video that has
+=.xml=, =.dfxp=, the format Netflix and Prime Video use) are read.  A video that has
 both reads its transcript, which has a time for every character;
 setting =misete-gt-prefer-subtitles= to =t= reads the subtitles
 instead.
@@ -425,15 +449,18 @@ script in the page to control the player.
 
 The script controls Netflix's player through Netflix's own player
 interface (setting the position of the page's =<video>= element stops
-Netflix's playback).  The page itself stops a cue at its end: it
+Netflix's playback).  On Prime Video it controls the page's =<video>=
+element directly, which Prime Video allows (the page has an empty
+=<video>= element too; misete-gt uses the one with the video loaded).
+The page itself stops a cue at its end: it
 checks the position every 10 milliseconds, so a cue stops within about
 10 milliseconds of its end.  misete-gt reads the position from the
 page four times a second while the video plays, and once a second
 while it is paused (=misete-gt-browser-poll-seconds=), to highlight
 the cue being heard.
 
-Problems are reported, not ignored, because Netflix can change its
-player at any time:
+Problems are reported, not ignored, because the sites can change their
+players at any time:
 
 - if the player cannot be reached, a play key shows what was not
   found;

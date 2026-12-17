@@ -16,6 +16,17 @@
   "https://www.netflix.com/watch/70171896?trackId=14277281&tctx=0"
   "The URL of a Netflix episode, as the tab shows it.")
 
+(defconst misete-gt-test-prime-url
+  "https://www.primevideo.com/region/na/detail/0K2F2PZZT2DB06222E8GRS9LZI?ref_=atv_br_def"
+  "The URL of a Prime Video movie, as the tab shows it while it plays.")
+
+(defvar misete-gt-test-tab-url misete-gt-test-netflix-url
+  "The URL of the stubbed browser's active tab.")
+
+(defvar misete-gt-test-prime-page
+  "{\"show\":\"テスト映画\",\"episodeTitle\":null,\"duration\":6269}"
+  "What Prime Video's metadata script answers in the stubbed page.")
+
 (defvar misete-gt-test-netflix-page
   "{\"show\":\"テスト番組\",\"type\":\"show\",\"season\":2,\"episode\":3,\
 \"episodeTitle\":\"第3話「始まり」\",\"duration\":1367}"
@@ -49,16 +60,20 @@ unobserve call; the observer's callback is kept as `callback' in it."
               (lambda (name &optional payload &rest _)
                 (pcase name
                   ("GET_ACTIVE_TAB"
-                   (list (list :id 42 :url misete-gt-test-netflix-url :title "Netflix")))
+                   (list (list :id 42 :url misete-gt-test-tab-url :title "Netflix")))
                   ("EVAL_IN_ACTIVE_TAB"
                    (should (equal (plist-get payload :world) "MAIN"))
                    (list :result
                          (list (list :result
-                                     (if (string-search "getTimedTextTrack" (plist-get payload :code))
-                                         misete-gt-test-netflix-track
+                                     (cond
+                                      ((string-search "Prime Video: " (plist-get payload :code))
+                                       misete-gt-test-prime-page)
+                                      ((string-search "getTimedTextTrack" (plist-get payload :code))
+                                       misete-gt-test-netflix-track)
+                                      (t
                                        (should (string-search "(\"70171896\")"
                                                               (plist-get payload :code)))
-                                       misete-gt-test-netflix-page)))))
+                                       misete-gt-test-netflix-page))))))
                   ("RELOAD_TAB"
                    (push (list 'reload (plist-get payload :id)) ,events)
                    misete-gt-test-reload-reply))))
@@ -79,9 +94,15 @@ unobserve call; the observer's callback is kept as `callback' in it."
               (lambda (url callback &optional cbargs &rest _)
                 (with-current-buffer (generate-new-buffer " *http*")
                   (set-buffer-multibyte nil)
-                  (insert (if (string-search "garbage" url)
-                              "HTTP/1.1 200 OK\r\n\r\n<manifest/>"
-                            (misete-gt-test--http-response "subtitles.ttml")))
+                  (insert (cond
+                           ((string-search "garbage" url)
+                            "HTTP/1.1 200 OK\r\n\r\n<manifest/>")
+                           ;; Prime Video's files say xml:lang="jp".
+                           ((string-search ".ttml2" url)
+                            (string-replace "xml:lang=\"ja\"" "xml:lang=\"jp\""
+                                            (misete-gt-test--http-response "subtitles.ttml")))
+                           (t
+                            (misete-gt-test--http-response "subtitles.ttml"))))
                   (apply callback nil cbargs)))))
      ,@body))
 
@@ -405,6 +426,77 @@ warnings, the messages and the number of checks."
                    (lambda (_prompt default &rest _) (setq prompted default) default)))
           (misete-gt-add-netflix-browser-tab))
         (should (equal prompted "私の題"))))))
+
+(ert-deftest misete-gt-test-prime-site ()
+  "Prime Video's detail pages, on primevideo.com or an Amazon store, are a site."
+  (let ((site (misete-gt-browser-site misete-gt-test-prime-url)))
+    (should (equal (plist-get site :name) "prime"))
+    (should (equal (misete-gt-browser-id site misete-gt-test-prime-url)
+                   "prime-0K2F2PZZT2DB06222E8GRS9LZI")))
+  (should (equal (misete-gt-browser-id (misete-gt-browser-site-named "prime")
+                                       "https://www.amazon.co.jp/gp/video/detail/B0CXYZ1234/ref=atv")
+                 "prime-B0CXYZ1234"))
+  (should-not (misete-gt-browser-site "https://www.primevideo.com/storefront")))
+
+(ert-deftest misete-gt-test-prime-language ()
+  "Prime Video's language code jp is taken as ja."
+  (let ((site (misete-gt-browser-site-named "prime"))
+        (text (string-replace "xml:lang=\"ja\"" "xml:lang=\"jp\""
+                              (with-temp-buffer
+                                (insert-file-contents (misete-gt-test-fixture "subtitles.ttml"))
+                                (buffer-string)))))
+    (should (equal (car (misete-gt-browser-check-subtitles text site)) 'ok))
+    (should (equal (cadr (misete-gt-browser-check-subtitles text site)) "ja"))
+    ;; Netflix has no such code: jp stays another language there.
+    (should (equal (misete-gt-browser-check-subtitles text (misete-gt-browser-site-named "netflix"))
+                   '(language "jp")))))
+
+(ert-deftest misete-gt-test-prime-add-and-capture ()
+  "A Prime Video movie is added without a reload; its subtitles are kept as ja."
+  (misete-gt-test-with-library
+    (let ((events nil) (messages nil) (prompted nil)
+          (misete-gt-test-tab-url misete-gt-test-prime-url))
+      (misete-gt-test-with-browser events
+        (cl-letf (((symbol-function 'read-string)
+                   (lambda (_prompt default &rest _) (setq prompted default) default))
+                  ((symbol-function 'message)
+                   (lambda (format-string &rest args)
+                     (push (apply #'format format-string args) messages))))
+          (should (equal (misete-gt-add-prime-browser-tab) "prime-0K2F2PZZT2DB06222E8GRS9LZI")))
+        (should (equal prompted "テスト映画"))
+        (should-not (assq 'reload events))
+        (should (string-match-p "start the video with ja/jpn subtitles on, or turn them off and on"
+                                (car messages)))
+        (let ((filter (nth 1 (assq 'observe events)))
+              (record (misete-gt-read-source "prime-0K2F2PZZT2DB06222E8GRS9LZI")))
+          (should (equal (plist-get filter :urls) '("https://cf-timedtext.aux.pv-cdn.net/*")))
+          (should (equal (plist-get filter :tabId) 42))
+          (should (equal (alist-get 'site record) "prime"))
+          (should (equal (alist-get 'url record)
+                         "https://www.primevideo.com/detail/0K2F2PZZT2DB06222E8GRS9LZI"))
+          (should (equal (alist-get 'duration (alist-get 'metadata record)) 6269)))
+        (funcall (misete-gt-test--observer-callback events)
+                 '(:observer "observer-1" :statusCode 200
+                   :url "https://cf-timedtext.aux.pv-cdn.net/b52d/ab6e/x/692b.ttml2"))
+        (let ((entry (car (alist-get 'subtitles
+                                     (misete-gt-read-source "prime-0K2F2PZZT2DB06222E8GRS9LZI")))))
+          (should (equal (alist-get 'file entry) "prime-0K2F2PZZT2DB06222E8GRS9LZI.ja.ttml"))
+          (should (equal (alist-get 'language entry) "ja")))
+        (should (equal (car events) '(unobserve "observer-1")))))))
+
+(ert-deftest misete-gt-test-prime-title-missing ()
+  "A Prime Video page without a title is reported, and the tab's title is the default."
+  (misete-gt-test-with-library
+    (let ((events nil) (warnings nil) (prompted nil)
+          (misete-gt-test-tab-url misete-gt-test-prime-url)
+          (misete-gt-test-prime-page "{\"error\":\"no title: the page title (\\\"x\\\") does not start with \\\"Prime Video: \\\", and the player shows none\"}"))
+      (misete-gt-test-with-browser events
+        (misete-gt-test-with-warnings warnings
+          (cl-letf (((symbol-function 'read-string)
+                     (lambda (_prompt default &rest _) (setq prompted default) default)))
+            (misete-gt-add-prime-browser-tab)
+            (should (equal prompted "Netflix"))
+            (should (string-match-p "no title.*prime may have changed its page" (car warnings)))))))))
 
 (ert-deftest misete-gt-test-browser-not-a-site ()
   "A tab misete-gt has no site for is refused."
