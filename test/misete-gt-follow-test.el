@@ -82,6 +82,43 @@ If VIDEO is non-nil, the library video is a real 2-second video."
                       (cons (overlay-start overlay) (overlay-end overlay)))
                      "うえ。")))))
 
+(ert-deftest misete-gt-test-follow-padding ()
+  "Playing from a sentence follows it, not the one before, during the padding."
+  (misete-gt-test-with-two-sentences nil
+    (let ((current (lambda ()
+                     (misete-gt-test--sentence-text
+                      (cons (overlay-start misete-gt-reader--current)
+                            (overlay-end misete-gt-reader--current))))))
+      ;; Playing started at the second sentence, 0.9 s, 50 ms early.
+      (setq misete-gt-reader--follow-from 900)
+      (misete-gt-reader--follow 0.85)
+      (should (equal (funcall current) "うえ。"))
+      (should (equal (point) (car (misete-gt-reader-sentence-at-time 900))))
+      ;; Once playback reaches it, positions are followed as they are.
+      (misete-gt-reader--follow 0.95)
+      (should-not misete-gt-reader--follow-from)
+      (misete-gt-reader--follow 0.85)
+      (should (equal (funcall current) "あい。")))))
+
+(ert-deftest misete-gt-test-follow-from-set-by-play ()
+  "Each way of playing from a sentence records where it starts."
+  (misete-gt-test-with-two-sentences nil
+    (cl-letf (((symbol-function 'misete-gt-reader--player) (lambda () 'player))
+              ((symbol-function 'misete-gt-player-stop) #'ignore)
+              ((symbol-function 'misete-gt-player-play) #'ignore)
+              ((symbol-function 'misete-gt-player-play-from) #'ignore)
+              ((symbol-function 'misete-gt-player-paused-p) (lambda (_) t)))
+      (goto-char (point-max))
+      (search-backward "う")
+      (misete-gt-play-sentence)
+      (should (equal misete-gt-reader--follow-from 900))
+      (setq misete-gt-reader--follow-from nil)
+      (misete-gt-play-from-point)
+      (should (equal misete-gt-reader--follow-from 900))
+      (setq misete-gt-reader--follow-from nil)
+      (misete-gt-play-toggle)
+      (should (equal misete-gt-reader--follow-from 900)))))
+
 (ert-deftest misete-gt-test-play-keys ()
   "SPC toggles playing; S-SPC plays on from point; S-RET plays the sentence."
   (should (eq (keymap-lookup misete-gt-reader-mode-map "SPC") #'misete-gt-play-toggle))

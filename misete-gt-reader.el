@@ -150,6 +150,13 @@ buffer."
   "Non-nil when the buffer's transcript is timed by cue (subtitles).
 Words and phrases then have no times of their own.")
 
+(defvar-local misete-gt-reader--follow-from nil
+  "Time, in milliseconds, where the last play started, before padding; or nil.
+Until playback reaches it, a position up to a second before it is
+followed as this time: playing starts a little before a sentence (see
+`misete-gt-play-padding-before'), in the silence that belongs to the
+sentence before it.")
+
 (defvar-local misete-gt-reader--word-times nil
   "Vector of the words as (START-MS END-MS BEG . END), in order.
 Built from yomikun-gt's word ranges, after it processes the buffer.")
@@ -458,6 +465,16 @@ Return its (BEG . END), or nil."
     (set-window-point window pos))
   (goto-char pos))
 
+(defun misete-gt-reader--follow-ms (ms)
+  "Return the time to follow for the position MS, in milliseconds.
+A position up to a second before `misete-gt-reader--follow-from' is
+taken as it; once playback reaches it, it is forgotten."
+  (let ((from misete-gt-reader--follow-from))
+    (cond ((null from) ms)
+          ((>= ms from) (setq misete-gt-reader--follow-from nil) ms)
+          ((>= ms (- from 1000)) from)
+          (t ms))))
+
 (defun misete-gt-reader--follow (seconds)
   "Highlight the sentence being played at SECONDS and keep it in view.
 The word being heard is highlighted too, if `misete-gt-follow-words'.
@@ -465,7 +482,7 @@ If `misete-gt-follow-point', point moves to that word, or to the
 sentence's start when the sentence changes and no word is highlighted;
 otherwise point moves only in a window where the sentence would not be
 visible."
-  (let* ((ms (round (* seconds 1000)))
+  (let* ((ms (misete-gt-reader--follow-ms (round (* seconds 1000))))
          (word (misete-gt-reader--follow-word ms))
          (range (misete-gt-reader-sentence-at-time ms))
          (changed (and range
@@ -533,6 +550,7 @@ and ends at least 10 milliseconds after it starts."
          (player (misete-gt-reader--player)))
     (misete-gt-player-stop player)
     (setq misete-gt-reader--last-range range
+          misete-gt-reader--follow-from (car time)
           misete-gt-reader--playing (make-overlay (car range) (cdr range)))
     (overlay-put misete-gt-reader--playing 'face 'misete-gt-playing)
     (let ((overlay misete-gt-reader--playing))
@@ -560,10 +578,10 @@ paused when point is still in the sentence being followed."
                  (overlay-buffer misete-gt-reader--current)
                  (= (overlay-start misete-gt-reader--current) (car sentence)))
             (misete-gt-player-resume player)
-          (misete-gt-player-play-from
-           player (/ (car (misete-gt-reader-play-time
-                           (misete-gt-reader-range-time sentence)))
-                     1000.0)))))))
+          (let ((time (misete-gt-reader-range-time sentence)))
+            (setq misete-gt-reader--follow-from (car time))
+            (misete-gt-player-play-from
+             player (/ (car (misete-gt-reader-play-time time)) 1000.0))))))))
 
 (defun misete-gt-reader-time-at-point ()
   "Return the time, in milliseconds, where playing from point starts.
@@ -579,6 +597,7 @@ it has no word; on an empty line, the start of the next sentence."
   "Play the video on, without stopping, from the word at point."
   (interactive)
   (let ((ms (or (misete-gt-reader-time-at-point) (user-error "Nothing to play here"))))
+    (setq misete-gt-reader--follow-from ms)
     (misete-gt-player-play-from (misete-gt-reader--player)
                                 (/ (max 0 (- ms misete-gt-play-padding-before)) 1000.0))))
 
