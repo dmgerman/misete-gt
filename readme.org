@@ -218,7 +218,7 @@ longer.  A short sentence is one phrase.
 | =d=, =RET= | =misete-gt-define=       | show the definition of the word at point |
 | =t=   | =misete-gt-translate=         | translate the sentence at point          |
 | =c=   | =misete-gt-translate-clear=   | remove the translations                  |
-| =q=   | =quit-window=                 | close the window                         |
+| =q=   | =misete-gt-quit=              | after confirmation, close the transcript and its video |
 
 The first time something is played, misete-gt starts mpv on the video,
 paused, in its own window.  Playing a sentence or a phrase plays it

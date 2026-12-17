@@ -228,6 +228,26 @@ If VIDEO is non-nil, the library video is a real 2-second video."
     (should (= (point) (point-max)))
     (should (eq (keymap-lookup misete-gt-reader-mode-map "F") #'misete-gt-toggle-follow-point))))
 
+(ert-deftest misete-gt-test-quit-confirms ()
+  "q asks first; no keeps everything, yes closes the video and the buffer."
+  (misete-gt-test-skip-unless-programs "mpv" "ffmpeg")
+  (misete-gt-test-with-two-sentences t
+    (should (eq (keymap-lookup misete-gt-reader-mode-map "q") #'misete-gt-quit))
+    (goto-char (point-min))
+    (misete-gt-play-sentence)
+    (let ((buffer (current-buffer))
+          (process (misete-gt-mpv-process misete-gt-reader--player))
+          (connection (misete-gt-mpv-connection misete-gt-reader--player)))
+      (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) nil)))
+        (misete-gt-quit))
+      (should (buffer-live-p buffer))
+      (should (process-live-p process))
+      (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t)))
+        (misete-gt-quit))
+      (should-not (buffer-live-p buffer))
+      (should-not (process-live-p connection))
+      (should (misete-gt-test-wait (lambda () (not (process-live-p process))) 5)))))
+
 (ert-deftest misete-gt-test-rebuild-stops-player ()
   "Rebuilding a buffer whose transcript changed stops its mpv first."
   (misete-gt-test-skip-unless-programs "mpv" "ffmpeg")

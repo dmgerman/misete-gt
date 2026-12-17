@@ -169,6 +169,7 @@ Used to find the sentence being played from the playback position.")
   "r" #'misete-gt-replay
   "W" #'misete-gt-toggle-follow-words
   "F" #'misete-gt-toggle-follow-point
+  "q" #'misete-gt-quit
   ;; Same keys and commands as yomikun-gt's minor mode (in the author's
   ;; configuration for t and c), so its mode can be on in this buffer
   ;; without a key meaning two things.
@@ -595,6 +596,15 @@ it has no word; on an empty line, the start of the next sentence."
   (interactive)
   (misete-gt-reader-play-range (or misete-gt-reader--last-range
                                    (user-error "Nothing played yet"))))
+
+(defun misete-gt-quit ()
+  "After confirmation, close the transcript and its video.
+The connection to mpv is closed, mpv is terminated, which closes the
+video window, and the transcript buffer is killed."
+  (interactive)
+  (when (y-or-n-p "Quit this transcript and close its video? ")
+    (misete-gt-reader--quit-player)
+    (quit-window t)))
 
 (defun misete-gt-stop ()
   "Stop playing."
