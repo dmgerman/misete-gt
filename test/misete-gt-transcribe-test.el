@@ -118,15 +118,24 @@ The fake CrispASR is the transcriber and a dummy file is its model."
                                (should-not (directory-files (expand-file-name "cohere" dir) nil "partial")))))
 
 (ert-deftest misete-gt-test-transcribe-requirements ()
-  "Missing model, model file or program, or an unknown id, stop before starting."
-  (misete-gt-test-with-video "v1"
-                             (let ((misete-gt-crispasr-model nil))
-                               (should-error (misete-gt-transcribe "v1") :type 'user-error))
-                             (let ((misete-gt-crispasr-model "/nonexistent/model.gguf"))
-                               (should-error (misete-gt-transcribe "v1") :type 'user-error))
-                             (let ((misete-gt-crispasr-program "misete-gt-no-such-crispasr"))
-                               (should-error (misete-gt-transcribe "v1") :type 'user-error))
-                             (should-error (misete-gt-transcribe "not-there") :type 'user-error)))
+  "Missing model, model file or program, or an unknown id, stop before starting.
+No video is made: every check comes before the video is read, so the
+test needs no ffmpeg."
+  (misete-gt-test-with-library
+    (let ((model (make-temp-file "misete-gt-model-" nil ".gguf")))
+      (unwind-protect
+          (let ((misete-gt-crispasr-program (misete-gt-test-fixture "fake-crispasr"))
+                (misete-gt-crispasr-model model))
+            (make-directory (misete-gt-video-directory "v1") t)
+            (misete-gt-write-source "v1" '((id . "v1") (video . "v1.mp4")))
+            (let ((misete-gt-crispasr-model nil))
+              (should-error (misete-gt-transcribe "v1") :type 'user-error))
+            (let ((misete-gt-crispasr-model "/nonexistent/model.gguf"))
+              (should-error (misete-gt-transcribe "v1") :type 'user-error))
+            (let ((misete-gt-crispasr-program "misete-gt-no-such-crispasr"))
+              (should-error (misete-gt-transcribe "v1") :type 'user-error))
+            (should-error (misete-gt-transcribe "not-there") :type 'user-error))
+        (delete-file model)))))
 
 (provide 'misete-gt-transcribe-test)
 
