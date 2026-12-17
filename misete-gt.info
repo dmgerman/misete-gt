@@ -42,6 +42,7 @@ played.  The word lookups of yomikun-gt come in the next stage.
 Reading a transcript and playing it
 
 * Following the video::
+* Annotations::
 * Words::
 
 
@@ -275,6 +276,10 @@ Key          Command                           Effect
 ‘d’, ‘RET’   ‘misete-gt-define’                show the definition of the word at point
 ‘t’          ‘misete-gt-translate’             translate the sentence at point
 ‘c’          ‘misete-gt-translate-clear’       remove the translations
+‘a’          ‘misete-gt-annotate’              annotate the sentence at point
+‘A’          ‘misete-gt-annotate-progress’     mark progress at the sentence at point
+‘e’          ‘misete-gt-annotation-edit’       edit an annotation of the sentence
+‘D’          ‘misete-gt-annotation-delete’     delete an annotation of the sentence
 ‘q’          ‘misete-gt-quit’                  after confirmation, close the transcript and its video
 
    The first time something is played, misete-gt starts mpv on the
@@ -293,10 +298,11 @@ because mpv takes that long to stop.  The highlight uses the face
 * Menu:
 
 * Following the video::
+* Annotations::
 * Words::
 
 
-File: misete-gt.info,  Node: Following the video,  Next: Words,  Up: Reading a transcript and playing it
+File: misete-gt.info,  Node: Following the video,  Next: Annotations,  Up: Reading a transcript and playing it
 
 Following the video
 ===================
@@ -326,7 +332,44 @@ every unknown word heard, so the reader turns it off in transcripts; ‘A’
 turns it back on in one buffer.
 
 
-File: misete-gt.info,  Node: Words,  Prev: Following the video,  Up: Reading a transcript and playing it
+File: misete-gt.info,  Node: Annotations,  Next: Words,  Prev: Following the video,  Up: Reading a transcript and playing it
+
+Annotations
+===========
+
+Annotations are notes on a sentence, kept from one session to the next.
+The transcript buffer is made again from the transcript each time it is
+opened, so annotations are kept in a file of their own with the video's
+other files: ‘ID.annotations.org’, in the video's directory of the
+library.  Each annotation is an Org heading; its properties are the
+start time of its sentence, the sentence, and when it was written, and
+its body is the note.  The file can be read and edited as any Org file.
+
+   In the transcript an annotation is shown after its sentence, with its
+date and time, for example:
+
+     はいこれ英語のコストパフォーマンスから来ている言葉なんですが、
+       ✎ [2026-12-17 Thu 15:02] コスパ = コストパフォーマンス
+
+   The note is shown, not inserted in the text, so playback, following
+and yomikun-gt are not affected.
+
+   • ‘a’ writes an annotation for the sentence at point, in a small
+     buffer below: ‘C-c C-c’ saves it, ‘C-c C-k’ cancels.
+   • ‘A’ marks progress: an annotation with only the date and time, to
+     record where you stopped and when.  In the author's configuration,
+     ‘s’, which inserts a timestamp in a text read with yomikun-gt,
+     marks progress in a transcript.
+   • ‘e’ edits an annotation of the sentence at point, ‘D’ deletes one
+     after confirmation; with several on the sentence, they ask which.
+
+   An annotation is anchored to the start time of its sentence, which
+stays the same when punctuation is restored or sentences are split
+differently; if the video is transcribed again, it goes to the sentence
+playing at that time.
+
+
+File: misete-gt.info,  Node: Words,  Prev: Annotations,  Up: Reading a transcript and playing it
 
 Words
 =====
@@ -441,19 +484,20 @@ these environment variables are set, and is skipped otherwise:
 
 Tag Table:
 Node: Top192
-Node: Requirements1299
-Node: Installation2990
-Node: The media library3648
-Node: Adding a video from YouTube4878
-Node: Adding a local video5788
-Node: Transcribing a video6992
-Node: Restoring the punctuation8493
-Node: Reading a transcript and playing it9904
-Node: Following the video13586
-Node: Words15086
-Node: Progress and errors16882
-Node: Configuration17806
-Node: Running the tests20494
+Node: Requirements1315
+Node: Installation3006
+Node: The media library3664
+Node: Adding a video from YouTube4894
+Node: Adding a local video5804
+Node: Transcribing a video7008
+Node: Restoring the punctuation8509
+Node: Reading a transcript and playing it9920
+Node: Following the video13980
+Node: Annotations15486
+Node: Words17305
+Node: Progress and errors19093
+Node: Configuration20017
+Node: Running the tests22705
 
 End Tag Table
 

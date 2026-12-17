@@ -218,6 +218,10 @@ longer.  A short sentence is one phrase.
 | =d=, =RET= | =misete-gt-define=       | show the definition of the word at point |
 | =t=   | =misete-gt-translate=         | translate the sentence at point          |
 | =c=   | =misete-gt-translate-clear=   | remove the translations                  |
+| =a=   | =misete-gt-annotate=          | annotate the sentence at point           |
+| =A=   | =misete-gt-annotate-progress= | mark progress at the sentence at point   |
+| =e=   | =misete-gt-annotation-edit=   | edit an annotation of the sentence       |
+| =D=   | =misete-gt-annotation-delete= | delete an annotation of the sentence     |
 | =q=   | =misete-gt-quit=              | after confirmation, close the transcript and its video |
 
 The first time something is played, misete-gt starts mpv on the video,
@@ -259,6 +263,41 @@ Because point follows the audio, yomikun-gt's auto-help (a quick
 definition whenever point lands on an unknown word) would pop up for
 every unknown word heard, so the reader turns it off in transcripts;
 =A= turns it back on in one buffer.
+
+** Annotations
+
+Annotations are notes on a sentence, kept from one session to the next.
+The transcript buffer is made again from the transcript each time it is
+opened, so annotations are kept in a file of their own with the video's
+other files: =ID.annotations.org=, in the video's directory of the
+library.  Each annotation is an Org heading; its properties are the
+start time of its sentence, the sentence, and when it was written, and
+its body is the note.  The file can be read and edited as any Org file.
+
+In the transcript an annotation is shown after its sentence, with its
+date and time, for example:
+
+#+begin_example
+はいこれ英語のコストパフォーマンスから来ている言葉なんですが、
+  ✎ [2026-12-17 Thu 15:02] コスパ = コストパフォーマンス
+#+end_example
+
+The note is shown, not inserted in the text, so playback, following and
+yomikun-gt are not affected.
+
+- =a= writes an annotation for the sentence at point, in a small buffer
+  below: =C-c C-c= saves it, =C-c C-k= cancels.
+- =A= marks progress: an annotation with only the date and time, to
+  record where you stopped and when.  In the author's configuration,
+  =s=, which inserts a timestamp in a text read with yomikun-gt, marks
+  progress in a transcript.
+- =e= edits an annotation of the sentence at point, =D= deletes one
+  after confirmation; with several on the sentence, they ask which.
+
+An annotation is anchored to the start time of its sentence, which stays
+the same when punctuation is restored or sentences are split
+differently; if the video is transcribed again, it goes to the sentence
+playing at that time.
 
 ** Words
 

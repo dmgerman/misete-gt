@@ -44,6 +44,7 @@
 (require 'misete-gt-transcript)
 (require 'misete-gt-punctuate)
 (require 'misete-gt-mpv)
+(require 'misete-gt-annotate)
 
 (defcustom misete-gt-play-padding-before 50
   "Milliseconds of sound played before a sentence, phrase or word.
@@ -170,6 +171,11 @@ Used to find the sentence being played from the playback position.")
   "W" #'misete-gt-toggle-follow-words
   "F" #'misete-gt-toggle-follow-point
   "q" #'misete-gt-quit
+  ;; Annotations, kept in the video's sidecar file.
+  "a" #'misete-gt-annotate
+  "A" #'misete-gt-annotate-progress
+  "e" #'misete-gt-annotation-edit
+  "D" #'misete-gt-annotation-delete
   ;; Same keys and commands as yomikun-gt's minor mode (in the author's
   ;; configuration for t and c), so its mode can be on in this buffer
   ;; without a key meaning two things.
@@ -248,6 +254,7 @@ Its punctuated text is shown if it has one (see `misete-gt-punctuate')."
                   (misete-gt-reader-insert (misete-gt-video-transcript id)))
             (misete-gt-reader--yomikun)
             (setq misete-gt-reader--word-times (misete-gt-reader--index-words))
+            (misete-gt-annotate-show)
             (goto-char (point-min))
             (set-buffer-modified-p nil)))))
     (pop-to-buffer-same-window buffer)

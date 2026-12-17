@@ -27,6 +27,7 @@ trailers.  Approval to commit is not approval to push.
 misete-gt/
 ├── misete-gt.el           # Entry point: commands (add-youtube, add-file)
 ├── misete-gt-reader.el    # Transcript buffer: sentences, phrases, play (misete-gt-open)
+├── misete-gt-annotate.el  # Annotations in the sidecar ID.annotations.org; shown as overlays
 ├── misete-gt-mpv.el       # mpv over its IPC socket: play a range, stop
 ├── misete-gt-punctuate.el # Restore punctuation with gpt-4.1 via gptel (misete-gt-punctuate)
 ├── misete-gt-transcript.el # CrispASR JSON -> text + time per character; sentences, phrases
@@ -45,7 +46,8 @@ misete-gt/
 Each file requires only the files above it in the list below:
 `misete-gt-library` ← `misete-gt-process` ← `misete-gt-transcribe` ←
 `misete-gt-transcript` ← `misete-gt-punctuate` ← `misete-gt-mpv` ←
-`misete-gt-reader` ← `misete-gt`.  gptel is optional: only
+`misete-gt-annotate` ← `misete-gt-reader` ← `misete-gt`
+(`misete-gt-annotate` declares the reader functions it calls).  gptel is optional: only
 `misete-gt-punctuate-with-gptel` needs it.
 
 ## Conventions
