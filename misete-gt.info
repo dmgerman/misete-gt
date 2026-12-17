@@ -198,7 +198,9 @@ version with request observers.  Netflix is the only site for now.
      NOTE -デスノート- S1E1 STORY.01「新生」’.  These and the episode's
      length are also kept in the source record.  The library entry is
      written at once; its id is ‘netflix-’ followed by Netflix's number
-     of the episode (the number after ‘/watch/’ in its URL).
+     of the episode (the number after ‘/watch/’ in its URL). If the
+     episode is in the library already, misete-gt asks before adding it
+     again; the default title is then the one it has.
   3. The page fetches its subtitle file when the episode starts, so
      misete-gt makes it fetch the file again.  If Japanese subtitles are
      selected in Netflix's player, misete-gt reloads the page (unless
@@ -609,16 +611,16 @@ Node: The media library3748
 Node: Adding a video from YouTube4978
 Node: Adding a local video5888
 Node: Adding a video that plays in the browser7112
-Node: Transcribing a video10809
-Node: Restoring the punctuation12330
-Node: Reading a video from its subtitles13740
-Node: Reading a transcript and playing it15931
-Node: Following the video20035
-Node: Annotations21541
-Node: Words23360
-Node: Progress and errors25148
-Node: Configuration26072
-Node: Running the tests29521
+Node: Transcribing a video10942
+Node: Restoring the punctuation12463
+Node: Reading a video from its subtitles13873
+Node: Reading a transcript and playing it16064
+Node: Following the video20168
+Node: Annotations21674
+Node: Words23493
+Node: Progress and errors25281
+Node: Configuration26205
+Node: Running the tests29654
 
 End Tag Table
 

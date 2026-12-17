@@ -147,7 +147,8 @@ To add a Netflix episode:
    episode's length are also kept in the source record.  The library
    entry is written at once; its id is =netflix-= followed by
    Netflix's number of the episode (the number after =/watch/= in its
-   URL).
+   URL).  If the episode is in the library already, misete-gt asks
+   before adding it again; the default title is then the one it has.
 3. The page fetches its subtitle file when the episode starts, so
    misete-gt makes it fetch the file again.  If Japanese subtitles
    are selected in Netflix's player, misete-gt reloads the page

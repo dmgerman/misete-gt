@@ -531,8 +531,9 @@ with %s subtitles on" id wanted)))))
 SITE-NAME names a site of `misete-gt-browser-sites'.  TITLE is the
 video's title; if nil it is read, with the title read from the page
 \(see `misete-gt-browser-sites') as the default, or else the tab's title.
-The subtitles are saved when the page fetches them.  Return the
-video's id."
+If the video is in the library already, the user confirms first, and
+its title is the default.  The subtitles are saved when the page
+fetches them.  Return the video's id, or nil if the user declined."
   (let* ((site (or (misete-gt-browser-site-named site-name)
                    (error "No site named %s in `misete-gt-browser-sites'" site-name)))
          (tab (misete-gt-browser-active-tab))
@@ -541,11 +542,22 @@ video's id."
                   url
                 (user-error "The active tab is not a %s video: %s" site-name url)))
          (id (misete-gt-browser-id site url))
-         (old (misete-gt-read-source id))
-         (metadata (misete-gt-browser-metadata site tab url))
+         (old (misete-gt-read-source id)))
+    (if (and old (not (y-or-n-p (format "%s (%s) is in the library; add it again, \
+fetching its subtitles again? "
+                                        id (or (alist-get 'title old) "no title")))))
+        (progn (message "misete-gt: %s left as it was" id)
+               nil)
+      (misete-gt-browser--add id site tab url old title))))
+
+(defun misete-gt-browser--add (id site tab url old title)
+  "Add the video ID at URL on SITE, playing in TAB; OLD is its previous record.
+TITLE is its title, or nil to read it: the default is its previous
+title, else the title read from the page, else the tab's title."
+  (let* ((metadata (misete-gt-browser-metadata site tab url))
          (title (or title
-                    (read-string "Title: " (or (misete-gt-browser-title metadata)
-                                               (alist-get 'title old)
+                    (read-string "Title: " (or (alist-get 'title old)
+                                               (misete-gt-browser-title metadata)
                                                (plist-get tab :title))))))
     (make-directory (misete-gt-video-directory id) t)
     (misete-gt-write-source id (misete-gt-browser-record site url title metadata old))
@@ -564,7 +576,8 @@ episode and episode title read from the page as the default.  The
 subtitles are saved when the page fetches them: if the player has
 subtitles in a language of `misete-gt-subtitle-languages' selected,
 the page is reloaded (see `misete-gt-browser-reload'); otherwise
-choose them in the player.  Return the video's id."
+choose them in the player.  A video already in the library is added
+again only after confirmation.  Return the video's id, or nil."
   (interactive)
   (misete-gt-browser-add-tab "netflix" title))
 

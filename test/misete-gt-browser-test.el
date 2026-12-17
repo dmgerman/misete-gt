@@ -68,6 +68,9 @@ unobserve call; the observer's callback is kept as `callback' in it."
                 "observer-1"))
              ((symbol-function 'browser-gt-unobserve-requests)
               (lambda (id &rest _) (push (list 'unobserve id) ,events)))
+             ;; A prompt nobody answers would wait for input forever.
+             ((symbol-function 'y-or-n-p)
+              (lambda (prompt) (error "Unexpected prompt: %s" prompt)))
              ((symbol-function 'run-at-time)
               (lambda (_time _repeat function &rest args)
                 (push (list 'timer function args) ,events)
@@ -219,7 +222,8 @@ unobserve call; the observer's callback is kept as `callback' in it."
         (funcall (misete-gt-test--observer-callback events)
                  '(:observer "observer-1" :statusCode 200 :url "https://x.nflxvideo.net/?a=1"))
         (let ((added (alist-get 'added (misete-gt-read-source "netflix-70171896"))))
-          (misete-gt-add-netflix-browser-tab "新しい題")
+          (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t)))
+            (misete-gt-add-netflix-browser-tab "新しい題"))
           (let ((record (misete-gt-read-source "netflix-70171896")))
             (should (equal (alist-get 'title record) "新しい題"))
             (should (equal (alist-get 'added record) added))
@@ -341,9 +345,9 @@ warnings, the messages and the number of checks."
 
 (ert-deftest misete-gt-test-browser-no-reload-without-japanese ()
   "With subtitles off or in another language, the user is asked to choose them."
-  (misete-gt-test-with-library
-    (dolist (track '("{\"none\":true,\"language\":null,\"name\":\"オフ\"}"
-                     "{\"none\":false,\"language\":\"en\",\"name\":\"English\"}"))
+  (dolist (track '("{\"none\":true,\"language\":null,\"name\":\"オフ\"}"
+                   "{\"none\":false,\"language\":\"en\",\"name\":\"English\"}"))
+    (misete-gt-test-with-library
       (let ((events nil) (messages nil)
             (misete-gt-test-netflix-track track))
         (misete-gt-test-with-browser events
@@ -375,6 +379,33 @@ warnings, the messages and the number of checks."
         (misete-gt-test-with-warnings warnings
           (misete-gt-add-netflix-browser-tab "題")
           (should (string-match-p "Could not reload .*No tab with id" (car warnings))))))))
+
+(ert-deftest misete-gt-test-browser-add-again-declined ()
+  "Declining to add a video again leaves it, its page and its tab alone."
+  (misete-gt-test-with-library
+    (let ((events nil) (asked nil))
+      (misete-gt-test-with-browser events
+        (misete-gt-add-netflix-browser-tab "最初の題")
+        (let ((record (misete-gt-read-source "netflix-70171896")))
+          (setq events nil)
+          (cl-letf (((symbol-function 'y-or-n-p)
+                     (lambda (prompt) (setq asked prompt) nil)))
+            (should-not (misete-gt-add-netflix-browser-tab "別の題")))
+          (should (string-match-p "netflix-70171896 (最初の題) is in the library" asked))
+          (should (equal (misete-gt-read-source "netflix-70171896") record))
+          (should-not events))))))
+
+(ert-deftest misete-gt-test-browser-add-again-keeps-title ()
+  "Adding a video again offers its previous title, not the page's."
+  (misete-gt-test-with-library
+    (let ((events nil) (prompted nil))
+      (misete-gt-test-with-browser events
+        (misete-gt-add-netflix-browser-tab "私の題")
+        (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t))
+                  ((symbol-function 'read-string)
+                   (lambda (_prompt default &rest _) (setq prompted default) default)))
+          (misete-gt-add-netflix-browser-tab))
+        (should (equal prompted "私の題"))))))
 
 (ert-deftest misete-gt-test-browser-not-a-site ()
   "A tab misete-gt has no site for is refused."
