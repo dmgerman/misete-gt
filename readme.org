@@ -11,13 +11,21 @@ misete-gt (見せて, "show me") makes it possible to study a video in
 Emacs: read its transcript, move through it sentence by sentence, and
 play any sentence or word of it.  The first language is Japanese.
 
-misete-gt is being written in stages.  This version adds videos to a
-media library on disk, with their metadata and subtitles, transcribes
-them with speech recognition, with a start and an end time for every
-character, restores the punctuation the speech recognition left out,
-and shows a transcript in a buffer where any sentence, phrase or word
-can be played.  The word lookups of yomikun-gt come in the next
-stage.
+misete-gt can:
+
+- add videos to a media library on disk, with their metadata and
+  subtitles: from YouTube (or another site yt-dlp supports), from a
+  local file, or, for a video that can only be watched in a Web
+  browser (Netflix), without the video but with the subtitles its page
+  fetches;
+- transcribe a video with speech recognition, with a start and an end
+  time for every character, and restore the punctuation the speech
+  recognition left out;
+- show a transcript, or a video's subtitles, in a buffer where any
+  sentence, phrase or word can be played (in mpv, or in the browser
+  tab for a browser video), with the sentence being heard highlighted;
+- split the text into words and look them up with [[https://github.com/dmgerman/yomikun-gt][yomikun-gt]],
+  translate sentences, and keep notes on sentences.
 
 * Requirements
 
@@ -36,8 +44,12 @@ stage.
 Restoring punctuation needs the [[https://github.com/karthink/gptel][gptel]] package with an OpenAI backend
 (an API key), and sends the transcript's text to OpenAI.
 
-Playing single words needs [[https://github.com/dmgerman/yomikun-gt][yomikun-gt]], configured with MeCab and
-UniDic; without it, sentences and phrases can still be played.
+Splitting the text into words, looking them up, and playing single
+words need [[https://github.com/dmgerman/yomikun-gt][yomikun-gt]], configured with MeCab and UniDic; without it,
+sentences and phrases can still be read and played.
+
+Videos that play in the browser need [[https://github.com/dmgerman/browser-gt][browser-gt]], with its extension
+in Chrome, in a version with request observers and =RELOAD_TAB=.
 
 Transcribing also needs the Cohere Transcribe 2 model for CrispASR (a
 GGUF file, for example =cohere-transcribe-2-nano-q8_0.gguf=), set in
@@ -57,7 +69,8 @@ misete-gt is not in a package archive yet.  Add its directory to
 #+begin_src emacs-lisp
 (use-package misete-gt
   :load-path "~/.emacs.d/modules/dmg/misete-gt"
-  :commands (misete-gt-add-youtube misete-gt-add-file misete-gt-transcribe
+  :commands (misete-gt-add-youtube misete-gt-add-file
+             misete-gt-add-netflix-browser-tab misete-gt-transcribe
              misete-gt-punctuate misete-gt-open)
   :custom
   (misete-gt-crispasr-program "~/.local/share/crispasr/crispasr-macos-arm64/crispasr")
@@ -79,13 +92,17 @@ video.  The name of a video's directory is its id:
   =tabemono-podcast-3f9a2c=.  The same file added again has the same
   hash, so misete-gt finds it in the library instead of copying it
   again, whatever name you give it the second time.
+- for a video that plays in the browser, the site's name and its id
+  there, for example =netflix-70171896=
 
-Each video's directory holds the video, its metadata, its subtitles,
-and a source record, =source.json=.  The source record says where the
-video came from, when it was added, its title and duration, the name of
-its video file, and which subtitles it has.  misete-gt writes the
-source record last, so a video is in the library only when everything
-else is there.
+Each video's directory holds the video (except for a video that plays
+in the browser), its metadata, its subtitles, its transcript once it
+is transcribed, its annotations, and a source record, =source.json=.
+The source record says what kind of video it is (=youtube=, =local=
+or =browser=), where it came from, when it was added, its title and
+duration, the name of its video file, and which subtitles it has.
+misete-gt writes the source record last, so a video is in the library
+only when everything else is there.
 
 * Adding a video from YouTube
 
@@ -132,8 +149,8 @@ A video does not need subtitles.
 Some videos can be watched only in a Web browser: Netflix's videos are
 protected and cannot be downloaded.  misete-gt can add such a video to
 the library without its video file, with its subtitles, so that its
-subtitles can be read in Emacs (see [[*Reading a video from its
-subtitles][Reading a video from its subtitles]]).  This needs
+subtitles can be read in Emacs (see [[*Reading a video from its subtitles][Reading a video from its
+subtitles]]).  This needs
 [[https://github.com/dmgerman/browser-gt][browser-gt]], connected to the browser, in a version with request
 observers.  Netflix is the only site for now.
 
@@ -157,9 +174,9 @@ To add a Netflix episode:
    =misete-gt-browser-pause-seconds=, 30).  The reload needs
    browser-gt's consent on the tab for longer than one script (*Allow
    1 hour* or *Allow this tab*); without it, a warning asks you to
-   reload the page yourself.  If subtitles are off
-   or in another language, it does not reload, and asks you to choose
-   Japanese subtitles in the player, which makes the page fetch them.
+   reload the page yourself.  If subtitles are off or in another
+   language, it does not reload, and asks you to choose Japanese
+   subtitles in the player, which makes the page fetch them.
 
 browser-gt reports to misete-gt the requests of that tab that match
 Netflix's subtitle requests (the requests' addresses and types, not
@@ -169,8 +186,9 @@ misete-gt writes it as =ID.ja.ttml= in the video's directory, adds it
 to the source record, and stops watching the tab.  The video itself is
 never downloaded.
 
-Reading the title and the selected subtitles runs a script in the page, so browser-gt asks for
-consent on the tab the first time (see browser-gt's per-tab consent).
+Reading the title and the selected subtitles runs a script in the
+page, so browser-gt asks for consent on the tab the first time (see
+browser-gt's per-tab consent).
 If the title cannot be read, a warning says what was missing, and the
 default is the tab's title (which is only "Netflix"); if the selected
 subtitles cannot be read, a warning says so and the page is reloaded.
@@ -189,42 +207,10 @@ Each request seen is listed in =capture.log= in the video's directory
 (its address without the query, which is a signature that expires).
 
 A video added from the browser cannot be transcribed, because there is
-no video file.
+no video file.  It is read from its subtitles (see [[*Reading a video from its subtitles][Reading a video
+from its subtitles]]) and played in its tab (see [[*Playing a video in the browser][Playing a video in
+the browser]]).
 
-** Playing a video in the browser
-
-The reader plays a video added from the browser in the browser tab
-that shows it, with the same keys as a video played by mpv: =S-RET=
-plays the cue at point, =SPC= pauses or plays on, =S-SPC= plays on
-from the cue at point, and the cue being heard is highlighted.
-
-The first play key looks for the tab among the browser's open tabs (in
-the active window first).  If no tab shows the video, misete-gt asks
-whether to open its page; press the key again once the video has
-loaded.  The tab needs browser-gt's consent, because misete-gt runs a
-script in the page to control the player.
-
-The script controls Netflix's player through Netflix's own player
-interface (setting the position of the page's =<video>= element stops
-Netflix's playback).  The page itself stops a cue at its end: it
-checks the position every 10 milliseconds, so a cue stops within about
-10 milliseconds of its end.  misete-gt reads the position from the
-page four times a second while the video plays, and once a second
-while it is paused (=misete-gt-browser-poll-seconds=), to highlight
-the cue being heard.
-
-Problems are reported, not ignored, because Netflix can change its
-player at any time:
-
-- if the player cannot be reached, a play key shows what was not
-  found;
-- if a cue starts more than a second away from where it should (the
-  position was not changed), a warning says so;
-- if the page stops answering three times in a row, a warning says so,
-  misete-gt stops reading it, and the next play key looks for the tab
-  again.
-
-=q= pauses the video and closes the transcript; the tab stays open.
 
 * Transcribing a video
 
@@ -322,9 +308,10 @@ out the cues that contain only such a description in brackets, or only
 * Reading a transcript and playing it
 
 =M-x misete-gt-open= asks for a transcribed video (or one with
-subtitles, see above) and shows its transcript, with its punctuation restored if =misete-gt-punctuate= has
-been run on it, in a buffer: one sentence per line, with an empty line
-between sentences, as subtitles are laid out.  The buffer is
+subtitles, see above) and shows its transcript, with its punctuation
+restored if =misete-gt-punctuate= has been run on it, in a buffer: one
+sentence per line, with an empty line between sentences, as subtitles
+are laid out.  The buffer is
 read-only, because the times are attached to the characters.
 
 A sentence ends after 。, ?, !, ？ or ！ (with a closing bracket after
@@ -375,15 +362,18 @@ they include hundredths of a second.
 | =q=   | =misete-gt-quit=              | after confirmation, close the transcript and its video |
 
 The first time something is played, misete-gt starts mpv on the video,
-paused, in its own window.  Playing a sentence or a phrase plays it
-from its first character's start to its last character's end, with
+paused, in its own window (a video that plays in the browser is played
+in its tab instead, see [[*Playing a video in the browser][Playing a video in the browser]]).
+
+Playing a sentence or a phrase plays it from its first character's
+start to its last character's end, with
 =misete-gt-play-padding-before= milliseconds (50) of sound before it
 and =misete-gt-play-padding-after= (-30) after it, and highlights it
 while it plays.  A negative padding narrows the range at that end: for
 example, the default -30 after it stops 30 milliseconds before its
-end, because mpv takes that long to stop.  The
-highlight uses the face =misete-gt-playing=.  Killing
-the buffer stops its mpv.
+end, because mpv takes that long to stop.  The highlight uses the face
+=misete-gt-playing=.  Killing the buffer stops its mpv (or pauses the
+video in the browser).
 
 To play the sound only, without the video window, set
 =misete-gt-mpv-arguments= to =("--no-video")=.
@@ -398,7 +388,8 @@ paused; if point has moved to another sentence, playing starts there.
 of a sentence.
 
 While the video plays, whether =SPC= started it or the controls of the
-mpv window, the sentence being played is highlighted (face
+mpv window (or of the browser's player), the sentence being played is
+highlighted (face
 =misete-gt-current=), and so is the word being heard inside it (face
 =misete-gt-current-word=), and point moves to that word.  During a
 silence the last sentence played stays highlighted.  =W= turns the
@@ -406,13 +397,53 @@ word highlight on or off (=misete-gt-follow-words=), and =F= turns
 point following on or off (=misete-gt-follow-point=); with it off,
 point moves only when the sentence would leave the window, so you can
 read elsewhere while the video plays.  Both are on by default.  This
-works with the mpv misete-gt started for the buffer, not with a video
-opened in another player.
+works with the player misete-gt started for the buffer, not with a
+video opened in another player.
+
+When playing starts at a sentence, it starts a little before it (the
+padding), in the silence that belongs to the sentence before; the
+sentence played from is highlighted from the start, not the one
+before.
 
 Because point follows the audio, yomikun-gt's auto-help (a quick
 definition whenever point lands on an unknown word) would pop up for
 every unknown word heard, so the reader turns it off in transcripts;
-=A= turns it back on in one buffer.
+yomikun-gt's =H= turns it back on in one buffer.
+
+** Playing a video in the browser
+
+The reader plays a video added from the browser in the browser tab
+that shows it, with the same keys as a video played by mpv: =S-RET=
+plays the cue at point, =SPC= pauses or plays on, =S-SPC= plays on
+from the cue at point, and the cue being heard is highlighted.
+
+The first play key looks for the tab among the browser's open tabs (in
+the active window first).  If no tab shows the video, misete-gt asks
+whether to open its page; press the key again once the video has
+loaded.  The tab needs browser-gt's consent, because misete-gt runs a
+script in the page to control the player.
+
+The script controls Netflix's player through Netflix's own player
+interface (setting the position of the page's =<video>= element stops
+Netflix's playback).  The page itself stops a cue at its end: it
+checks the position every 10 milliseconds, so a cue stops within about
+10 milliseconds of its end.  misete-gt reads the position from the
+page four times a second while the video plays, and once a second
+while it is paused (=misete-gt-browser-poll-seconds=), to highlight
+the cue being heard.
+
+Problems are reported, not ignored, because Netflix can change its
+player at any time:
+
+- if the player cannot be reached, a play key shows what was not
+  found;
+- if a cue starts more than a second away from where it should (the
+  position was not changed), a warning says so;
+- if the page stops answering three times in a row, a warning says so,
+  misete-gt stops reading it, and the next play key looks for the tab
+  again.
+
+=q= pauses the video and closes the transcript; the tab stays open.
 
 ** Annotations
 
@@ -484,7 +515,8 @@ transcript opens without words and a message says why.
 Each command shows a message when it starts and when the video is in
 the library.  Every program misete-gt runs is logged in the buffer
 =*misete-gt*=, with the command, and the end of its error output when
-it fails.
+it fails.  Problems with a video in the browser (its subtitles, its
+player) are shown in the =*Warnings*= buffer.
 
 It is possible to call the commands from Lisp, with two functions as
 optional arguments: one called when the command succeeds (with the
@@ -545,7 +577,8 @@ tests of local videos, transcription and playing make a small video
 with ffmpeg, and are skipped when ffmpeg, ffprobe or shasum is not
 installed.  The playing tests run mpv without a window or sound, and
 are skipped when mpv is not installed.  The punctuation tests use a
-stand-in for the language model.
+stand-in for the language model, and the tests of videos in the
+browser a stand-in for browser-gt and the page.
 
 The test of words with the real yomikun-gt and MeCab runs only when
 these environment variables are set, and is skipped otherwise:
