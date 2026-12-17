@@ -24,7 +24,8 @@
 ;; has none, and plays the range from its first character's start to
 ;; its last character's end, highlighted while it plays.  SPC plays on
 ;; without stopping, and while the video plays, whoever started it, the
-;; sentence being played is highlighted and kept in view.
+;; sentence being played is highlighted and kept in view, and so is the
+;; word being heard inside it (`misete-gt-follow-words').
 ;;
 ;; When yomikun-gt is installed, `yomikun-gt-minor-mode' is turned on
 ;; in the buffer, so everything yomikun-gt offers is available as it
@@ -93,6 +94,19 @@ after it without changing the text."
   "Face of the sentence being followed while the video plays."
   :group 'misete-gt)
 
+(defface misete-gt-current-word
+  '((t :inherit highlight :weight bold))
+  "Face of the word being heard while the video plays."
+  :group 'misete-gt)
+
+(defcustom misete-gt-follow-words t
+  "Non-nil means highlight the word being heard while the video plays.
+The sentence being played is highlighted either way.  Words come from
+yomikun-gt; without it only the sentence is followed.  The command
+`misete-gt-toggle-follow-words' turns this on or off in one buffer."
+  :type 'boolean
+  :group 'misete-gt)
+
 (defface misete-gt-playing
   '((t :inherit highlight))
   "Face of the sentence or phrase being played."
@@ -115,6 +129,13 @@ transcribed again or its punctuation restored.")
 (defvar-local misete-gt-reader--current nil
   "Overlay on the sentence being followed, or nil.")
 
+(defvar-local misete-gt-reader--current-word nil
+  "Overlay on the word being heard, or nil.")
+
+(defvar-local misete-gt-reader--word-times nil
+  "Vector of the words as (START-MS END-MS BEG . END), in order.
+Built from yomikun-gt's word ranges, after it processes the buffer.")
+
 (defvar-local misete-gt-reader--sentence-times nil
   "Vector of the sentences as (START-MS BEG . END), in order.
 Used to find the sentence being played from the playback position.")
@@ -135,6 +156,7 @@ Used to find the sentence being played from the playback position.")
   "." #'misete-gt-play-phrase
   "w" #'misete-gt-play-word
   "r" #'misete-gt-replay
+  "W" #'misete-gt-toggle-follow-words
   ;; Same keys and commands as yomikun-gt's minor mode (in the author's
   ;; configuration for t and c), so its mode can be on in this buffer
   ;; without a key meaning two things.
@@ -212,6 +234,7 @@ Its punctuated text is shown if it has one (see `misete-gt-punctuate')."
             (setq misete-gt-reader--sentence-times
                   (misete-gt-reader-insert (misete-gt-video-transcript id)))
             (misete-gt-reader--yomikun)
+            (setq misete-gt-reader--word-times (misete-gt-reader--index-words))
             (goto-char (point-min))
             (set-buffer-modified-p nil)))))
     (pop-to-buffer-same-window buffer)
@@ -330,9 +353,62 @@ and its element LOW starts at or before MS."
           (misete-gt-reader--last-at-or-before times ms middle high)
         (misete-gt-reader--last-at-or-before times ms low (1- middle))))))
 
+(defun misete-gt-reader--index-words ()
+  "Return the vector of the buffer's words as (START-MS END-MS BEG . END).
+The words are yomikun-gt's: a word starts where its `begin' property
+equals its position.  Words without times (none in a transcript) are
+left out."
+  (vconcat
+   (seq-keep (lambda (pos)
+               (when (and (eq (get-text-property pos 'begin) pos)
+                          (get-text-property pos 'yomikun-gt-morph)
+                          (get-text-property pos 'misete-gt-start))
+                 (let ((end (get-text-property pos 'end)))
+                   (cons (get-text-property pos 'misete-gt-start)
+                         (cons (get-text-property (1- end) 'misete-gt-end)
+                               (cons pos end))))))
+             (number-sequence (point-min) (1- (point-max))))))
+
+(defun misete-gt-reader-word-at-time (ms)
+  "Return the (BEG . END) of the word being heard at MS milliseconds.
+It is the last word starting at or before MS, unless MS is past its
+end: in a gap between words there is none."
+  (let ((times misete-gt-reader--word-times))
+    (when (and times (> (length times) 0) (<= (car (aref times 0)) ms))
+      (let ((word (aref times (misete-gt-reader--last-at-or-before
+                               times ms 0 (1- (length times))))))
+        (when (<= ms (cadr word))
+          (cddr word))))))
+
+(defun misete-gt-reader--follow-word (ms)
+  "Highlight the word being heard at MS milliseconds, or none in a gap."
+  (let ((range (and misete-gt-follow-words (misete-gt-reader-word-at-time ms))))
+    (cond ((null range)
+           (when misete-gt-reader--current-word
+             (delete-overlay misete-gt-reader--current-word)))
+          ((null misete-gt-reader--current-word)
+           (setq misete-gt-reader--current-word (make-overlay (car range) (cdr range)))
+           (overlay-put misete-gt-reader--current-word 'face 'misete-gt-current-word)
+           (overlay-put misete-gt-reader--current-word 'priority 1))
+          ((not (and (overlay-buffer misete-gt-reader--current-word)
+                     (= (overlay-start misete-gt-reader--current-word) (car range))))
+           (move-overlay misete-gt-reader--current-word (car range) (cdr range)
+                         (current-buffer))))))
+
+(defun misete-gt-toggle-follow-words ()
+  "Turn highlighting the word being heard on or off in this buffer."
+  (interactive)
+  (setq-local misete-gt-follow-words (not misete-gt-follow-words))
+  (unless misete-gt-follow-words
+    (when misete-gt-reader--current-word
+      (delete-overlay misete-gt-reader--current-word)))
+  (message "misete-gt: following words %s" (if misete-gt-follow-words "on" "off")))
+
 (defun misete-gt-reader--follow (seconds)
   "Highlight the sentence being played at SECONDS and keep it in view.
+The word being heard is highlighted too, if `misete-gt-follow-words'.
 Point moves only in a window where the sentence would not be visible."
+  (misete-gt-reader--follow-word (round (* seconds 1000)))
   (when-let* ((range (misete-gt-reader-sentence-at-time (round (* seconds 1000)))))
     (unless (and misete-gt-reader--current
                  (overlay-buffer misete-gt-reader--current)

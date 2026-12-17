@@ -258,22 +258,23 @@ so that a part of it can be played on its own: a sentence longer than
 ‘misete-gt-phrase-max’ characters (80) is divided until no phrase is
 longer.  A short sentence is one phrase.
 
-Key          Command                         Effect
---------------------------------------------------------------------------------------------
-‘n’          ‘misete-gt-next-sentence’       move to the start of the next sentence
-‘p’          ‘misete-gt-previous-sentence’   move to the start of the previous one
-‘f’          ‘misete-gt-next-phrase’         move to the start of the next phrase
-‘b’          ‘misete-gt-previous-phrase’     move to the start of the previous one
-‘SPC’        ‘misete-gt-play-toggle’         play on from the sentence at point, or pause
-‘S-RET’      ‘misete-gt-play-sentence’       play the sentence at point and stop
-‘S-SPC’      ‘misete-gt-play-sentence’       the same
-‘.’          ‘misete-gt-play-phrase’         play the phrase at point
-‘w’          ‘misete-gt-play-word’           play the word at point
-‘r’          ‘misete-gt-replay’              play the last sentence, phrase or word again
-‘d’, ‘RET’   ‘misete-gt-define’              show the definition of the word at point
-‘t’          ‘misete-gt-translate’           translate the sentence at point
-‘c’          ‘misete-gt-translate-clear’     remove the translations
-‘q’          ‘quit-window’                   close the window
+Key          Command                           Effect
+----------------------------------------------------------------------------------------------
+‘n’          ‘misete-gt-next-sentence’         move to the start of the next sentence
+‘p’          ‘misete-gt-previous-sentence’     move to the start of the previous one
+‘f’          ‘misete-gt-next-phrase’           move to the start of the next phrase
+‘b’          ‘misete-gt-previous-phrase’       move to the start of the previous one
+‘SPC’        ‘misete-gt-play-toggle’           play on from the sentence at point, or pause
+‘S-RET’      ‘misete-gt-play-sentence’         play the sentence at point and stop
+‘S-SPC’      ‘misete-gt-play-sentence’         the same
+‘.’          ‘misete-gt-play-phrase’           play the phrase at point
+‘w’          ‘misete-gt-play-word’             play the word at point
+‘r’          ‘misete-gt-replay’                play the last sentence, phrase or word again
+‘W’          ‘misete-gt-toggle-follow-words’   highlight the word heard: on or off
+‘d’, ‘RET’   ‘misete-gt-define’                show the definition of the word at point
+‘t’          ‘misete-gt-translate’             translate the sentence at point
+‘c’          ‘misete-gt-translate-clear’       remove the translations
+‘q’          ‘quit-window’                     close the window
 
    The first time something is played, misete-gt starts mpv on the
 video, paused, in its own window.  Playing a sentence or a phrase plays
@@ -306,10 +307,13 @@ paused; if point has moved to another sentence, playing starts there.
 
    While the video plays, whether ‘SPC’ started it or the controls of
 the mpv window, the sentence being played is highlighted (face
-‘misete-gt-current’) and kept in view: point moves only when that
+‘misete-gt-current’), and so is the word being heard inside it (face
+‘misete-gt-current-word’), and kept in view: point moves only when that
 sentence would leave the window.  During a silence the last sentence
-played stays highlighted.  This works with the mpv misete-gt started for
-the buffer, not with a video opened in another player.
+played stays highlighted.  ‘W’ turns the word highlight on or off
+(‘misete-gt-follow-words’, on by default).  This works with the mpv
+misete-gt started for the buffer, not with a video opened in another
+player.
 
 
 File: misete-gt.info,  Node: Words,  Prev: Following the video,  Up: Reading a transcript and playing it
@@ -435,11 +439,11 @@ Node: Adding a local video5788
 Node: Transcribing a video6992
 Node: Restoring the punctuation8493
 Node: Reading a transcript and playing it9904
-Node: Following the video13303
-Node: Words14136
-Node: Progress and errors15932
-Node: Configuration16856
-Node: Running the tests19544
+Node: Following the video13426
+Node: Words14429
+Node: Progress and errors16225
+Node: Configuration17149
+Node: Running the tests19837
 
 End Tag Table
 

@@ -115,6 +115,58 @@ If VIDEO is non-nil, the library video is a real 2-second video."
                5))
       (misete-gt-play-toggle))))
 
+(defun misete-gt-test--fake-words (&rest ranges)
+  "Mark RANGES, (BEG . END) pairs, as yomikun-gt words; rebuild the index."
+  (let ((inhibit-read-only t))
+    (dolist (range ranges)
+      (add-text-properties (car range) (cdr range)
+                           (list 'yomikun-gt-morph t 'begin (car range) 'end (cdr range)))))
+  (setq misete-gt-reader--word-times (misete-gt-reader--index-words)))
+
+(ert-deftest misete-gt-test-word-at-time ()
+  "The word heard is the last one started, except in a gap between words."
+  (misete-gt-test-with-two-sentences nil
+    ;; あい。 is 1-4 (0.1-0.4 s: あ 0.1-0.2, い 0.2-0.3, 。0.3-0.4);
+    ;; うえ。 starts after the empty line.
+    (let ((second (+ (point-min) 5)))
+      (misete-gt-test--fake-words '(1 . 2) '(2 . 3) (cons second (+ second 2)))
+      (should (equal (length misete-gt-reader--word-times) 3))
+      (should-not (misete-gt-reader-word-at-time 50))
+      (should (equal (misete-gt-test--sentence-text (misete-gt-reader-word-at-time 150)) "あ"))
+      (should (equal (misete-gt-test--sentence-text (misete-gt-reader-word-at-time 250)) "い"))
+      ;; In the gap after い (0.3 s on), no word.
+      (should-not (misete-gt-reader-word-at-time 600))
+      (should (equal (misete-gt-test--sentence-text (misete-gt-reader-word-at-time 1000)) "うえ")))))
+
+(ert-deftest misete-gt-test-follow-word ()
+  "Following highlights the word inside the sentence; W turns it off and on."
+  (misete-gt-test-with-two-sentences nil
+    (misete-gt-test--fake-words '(1 . 2) '(2 . 3))
+    (let ((word-overlay (lambda ()
+                          (and misete-gt-reader--current-word
+                               (overlay-buffer misete-gt-reader--current-word)
+                               (misete-gt-test--sentence-text
+                                (cons (overlay-start misete-gt-reader--current-word)
+                                      (overlay-end misete-gt-reader--current-word)))))))
+      (misete-gt-reader--follow 0.15)
+      (should (equal (funcall word-overlay) "あ"))
+      (should misete-gt-reader--current)
+      (misete-gt-reader--follow 0.25)
+      (should (equal (funcall word-overlay) "い"))
+      ;; A gap: no word, the sentence stays.
+      (misete-gt-reader--follow 0.6)
+      (should-not (funcall word-overlay))
+      (should (overlay-buffer misete-gt-reader--current))
+      ;; Off: no word highlighted; on again: back.
+      (misete-gt-toggle-follow-words)
+      (should-not misete-gt-follow-words)
+      (misete-gt-reader--follow 0.15)
+      (should-not (funcall word-overlay))
+      (misete-gt-toggle-follow-words)
+      (misete-gt-reader--follow 0.15)
+      (should (equal (funcall word-overlay) "あ"))
+      (should (eq (keymap-lookup misete-gt-reader-mode-map "W") #'misete-gt-toggle-follow-words)))))
+
 (ert-deftest misete-gt-test-rebuild-stops-player ()
   "Rebuilding a buffer whose transcript changed stops its mpv first."
   (misete-gt-test-skip-unless-programs "mpv" "ffmpeg")

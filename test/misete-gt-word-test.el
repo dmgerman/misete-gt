@@ -184,6 +184,12 @@ that calls it (definition and translation)."
                    (should yomikun-gt-minor-mode)
                    (should (eq (key-binding "k") 'yomikun-gt-mark-at-point-as-known))
                    (should (eq (key-binding "n") #'misete-gt-next-sentence))
+                   ;; Words are indexed for following, こんにちは at its own time.
+                   (should (< 50 (length misete-gt-reader--word-times)))
+                   (let ((entry (seq-find (lambda (e) (equal (buffer-substring-no-properties (car (cddr e)) (cdr (cddr e))) "こんにちは"))
+                                          misete-gt-reader--word-times)))
+                     (should entry)
+                     (should (equal (misete-gt-reader-word-at-time (car entry)) (cddr entry))))
                    ;; The text is unchanged, and so are the times.
                    (should (equal (buffer-substring-no-properties (point-min) (point-max))
                                   (substring-no-properties plain)))
